@@ -397,6 +397,9 @@ header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
 .seg.need button{border-color:#e0607a;box-shadow:inset 0 0 0 1px #e0607a;color:#f3b3c0;}
 
 .frm label.filebtn{flex:1;display:block;text-align:center;padding:15px 8px;border-radius:14px;background:linear-gradient(135deg,#e2c58f,#b38d55);color:#221a0e;font-weight:700;font-size:15px;margin:0;text-shadow:none;cursor:pointer;}
+
+.pastebox{margin:8px 0 2px;min-height:54px;border:1.5px dashed #c9a86a;border-radius:12px;padding:16px 10px;text-align:center;font-size:15px;color:#f3e6c8;background:rgba(0,0,0,.35);-webkit-user-select:text;user-select:text;outline:none}
+.pastebox:empty::before{content:attr(data-ph);color:#e6cf9a}
 </style>
 </head>
 <body>
@@ -499,6 +502,7 @@ header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
         <button class="del hidden" id="phDelBtn" onclick="dropPhoto()">外す</button>
       </div>
       <div class="sh-btns ph-btns" id="phFindRow"><button type="button" onclick="findLabel()">🔍 ラベル画像をさがす</button></div>
+      <div id="phPasteBox" class="pastebox hidden" contenteditable="true" inputmode="none" onpaste="onPasteBox(event)" oninput="this.textContent=''" data-ph="ここを長押し →「ペースト」"></div>
       <div class="ainote" id="aiNote"></div>
 
       <label id="l_kind">種類</label>
@@ -676,7 +680,7 @@ header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
 
 <script>
 "use strict";
-const APP_VER = "1.6.0";
+const APP_VER = "1.6.1";
 /* ================= 暗号化ストレージ ================= */
 const SKEY = "sake_note_v1";          // 端末内の保存先（中身は暗号文のみ）
 const FKEY = "sake_note_fid_v1";
@@ -1147,6 +1151,7 @@ $("e_dtype").addEventListener("change", dateLab);
 const dtypeOf = h => h.dtype === "購入日" ? "購入日" : "飲んだ日";
 function showPhoto(){
   const has = !!edPhoto;
+  if(has) hidePasteBox();
   $("phEmpty").classList.toggle("hidden", has); $("phPrev").classList.toggle("hidden", !has);
   $("phBox").classList.toggle("has", has); $("phDelBtn").classList.toggle("hidden", !has);
   $("phCropBtn").classList.toggle("hidden", !has); $("phPasteBtn").classList.toggle("hidden", has);
@@ -1276,20 +1281,45 @@ async function onPick(inp){
   try{ await takeImage(await blobToDataURL(f)); }catch(e){ alert("写真を読み込めませんでした。"); }
   inp.value = "";
 }
+/* 貼り付け：まずiPhoneの貼り付け機能で読み、だめなら「長押し→ペースト」の枠を出す */
+function htmlImg(h){ const m = /<img[^>]+src=["'](data:image\/[^"']+)["']/i.exec(h || ""); return m ? m[1] : ""; }
 async function pastePhoto(){
+  let why = "";
   try{
     const items = await navigator.clipboard.read();
-    for(const it of items){ const t = it.types.find(x => x.startsWith("image/")); if(t){ await takeImage(await blobToDataURL(await it.getType(t))); return; } }
-    alert("コピーされた画像が見つかりません。写真アプリで写真を長押し→「コピー」してから押してください。");
-  }catch(e){ alert("貼り付けできませんでした。上の枠を押して、写真アプリから選んでください。"); }
+    for(const it of items){ const t = it.types.find(x => x.startsWith("image/")); if(t){ await takeImage(await blobToDataURL(await it.getType(t))); hidePasteBox(); return; } }
+    for(const it of items){ if(it.types.includes("text/html")){ const d = htmlImg(await (await it.getType("text/html")).text()); if(d){ await takeImage(d); hidePasteBox(); return; } } }
+    why = "コピーされた中に画像が見つかりませんでした。";
+  }catch(e){ why = "自動の貼り付けができませんでした。"; }
+  showPasteBox();
+  $("aiNote").textContent = why + "下の枠を長押しして「ペースト」を押してください。だめなら、画像を長押し→「“写真”に保存」→ いちばん上の枠から選んでください。";
+}
+function showPasteBox(){ const b = $("phPasteBox"); b.classList.remove("hidden"); b.textContent = ""; }
+function hidePasteBox(){ const b = $("phPasteBox"); if(b){ b.classList.add("hidden"); b.textContent = ""; } }
+async function onPasteBox(ev){
+  ev.preventDefault();
+  const cd = ev.clipboardData; let src = "";
+  if(cd){
+    const f = [...(cd.files || [])].find(x => x.type.startsWith("image/"));
+    if(f) src = await blobToDataURL(f);
+    if(!src){ const it = [...(cd.items || [])].find(x => x.kind === "file" && x.type.startsWith("image/")); const g = it && it.getAsFile(); if(g) src = await blobToDataURL(g); }
+    if(!src) src = htmlImg(cd.getData("text/html"));
+    if(!src){ const t = (cd.getData("text/plain") || "").trim(); if(t.startsWith("data:image/")) src = t; }
+  }
+  $("phPasteBox").textContent = "";
+  if(src){ hidePasteBox(); $("aiNote").textContent = ""; await takeImage(src); }
+  else $("aiNote").textContent = "画像として貼り付けられませんでした。検索画面で画像を長押し→「“写真”に保存」→ いちばん上の枠を押して写真から選んでください。";
 }
 function dropPhoto(){ edPhoto = null; showPhoto(); }
-/* 銘柄名で画像検索を開く（見つけた画像を長押し→コピーして「貼り付け」で入れる） */
+/* 銘柄名で画像検索を開く */
 function findLabel(){
   const q = [$("e_name").value.trim(), $("e_maker").value.trim()].filter(Boolean).join(" ");
   if(!q){ alert("先に銘柄・商品名を入れてください"); return; }
-  window.open("https://www.google.com/search?udm=2&q=" + encodeURIComponent(q + " ボトル ラベル"), "_blank", "noopener");
-  $("aiNote").textContent = "画像を長押し →「コピー」→ この画面に戻って「貼り付け」を押すと入ります。";
+  const a = document.createElement("a");
+  a.href = "https://www.google.com/search?udm=2&q=" + encodeURIComponent(q + " ボトル ラベル");
+  a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove();
+  showPasteBox();
+  $("aiNote").textContent = "①画像を押して大きく表示 ②長押し→「コピー」 ③左上の「完了」で戻る ④下の枠を長押し→「ペースト」。コピーが出ないときは「“写真”に保存」→ いちばん上の枠から選びます。";
 }
 
 async function saveItem(){
