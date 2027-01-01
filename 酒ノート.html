@@ -626,7 +626,7 @@ header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
 
 <script>
 "use strict";
-const APP_VER = "1.0.0";
+const APP_VER = "1.0.1";
 /* ================= 暗号化ストレージ ================= */
 const SKEY = "sake_note_v1";          // 端末内の保存先（中身は暗号文のみ）
 const FKEY = "sake_note_fid_v1";
@@ -1202,28 +1202,54 @@ const AI_PROMPT = "この画像は、日本酒・ワインなどお酒のラベ�
 function aiKey(){ return db.ai.prov === "gemini" ? db.ai.gkey : db.ai.prov === "claude" ? db.ai.ckey : ""; }
 function aiOn(){ return !!aiKey(); }
 function aiFail(status, provider){
-  const e = new Error(status === 401 || status === 403 || status === 400 ? "key" : status === 429 ? "limit" : status === 529 || status >= 500 ? "busy" : "http" + status);
+  const e = new Error(status === 401 || status === 403 || (status === 400 && provider === "gemini") ? "key" : status === 429 ? "limit" : status === 529 || status >= 500 ? "busy" : "http" + status);
   e.provider = provider; return e;
 }
-async function findGemini(){
-  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", {headers:{"x-goog-api-key":db.ai.gkey}, referrerPolicy:"no-referrer"});
-  if(!r.ok) return "";
-  const ms = ((await r.json()).models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent"))
-    .map(m => m.name.replace(/^models\//, "")).filter(n => /^gemini-[\d.]+-flash/.test(n) && !/image|tts|live|audio|preview|exp|lite|thinking/.test(n));
-  const ver = n => parseFloat((n.match(/^gemini-([\d.]+)/) || [])[1]) || 0;
-  ms.sort((a,b) => ver(b) - ver(a) || a.length - b.length);
-  return ms[0] || "";
+/* 使えるGeminiのモデルを新しい順に並べる（混雑時の乗り換え先にも使う） */
+async function listGemini(){
+  try{
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", {headers:{"x-goog-api-key":db.ai.gkey}, referrerPolicy:"no-referrer"});
+    if(!r.ok) return [];
+    const ms = ((await r.json()).models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent"))
+      .map(m => m.name.replace(/^models\//, "")).filter(n => /^gemini-[\d.]+-flash/.test(n) && !/image|tts|live|audio|exp|thinking|native|computer|robot/.test(n));
+    const ver = n => parseFloat((n.match(/^gemini-([\d.]+)/) || [])[1]) || 0;
+    const rank = n => (/preview/.test(n) ? 2 : 0) + (/lite/.test(n) ? 1 : 0);      // 正式版 → lite → 試験版の順
+    ms.sort((x,y) => rank(x) - rank(y) || ver(y) - ver(x) || x.length - y.length);
+    return ms;
+  }catch(e){ return []; }
 }
-async function askGemini(img, retried){
-  const model = db.ai.gmodel || "gemini-flash-latest";
-  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function geminiOnce(model, img){
+  return fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
     method:"POST", referrerPolicy:"no-referrer", headers:{"x-goog-api-key":db.ai.gkey, "Content-Type":"application/json"},
     body: JSON.stringify({contents:[{parts:[{inline_data:{mime_type:"image/jpeg", data:img}}, {text:AI_PROMPT}]}],
       generationConfig:{response_mime_type:"application/json", temperature:0}})});
-  if(r.status === 404 && !retried){ const m = await findGemini(); if(m && m !== model){ db.ai.gmodel = m; persist(); return askGemini(img, true); } }
-  if(!r.ok) throw aiFail(r.status, "gemini");
-  const j = await r.json();
-  return (((j.candidates || [])[0] || {}).content || {}).parts ? j.candidates[0].content.parts.map(p => p.text || "").join("") : "";
+}
+/* 混雑（503など）や上限（429）のときは、少し待ってやり直し、それでもだめなら別のモデルに乗り換える */
+async function askGemini(img){
+  const tried = [], first = [db.ai.gmodel || "gemini-flash-latest", "gemini-flash-lite-latest"];
+  let queue = [...new Set(first)], listed = false, last = 0;
+  while(queue.length && tried.length < 6){
+    const model = queue.shift(); tried.push(model);
+    for(let n = 0; n < 2; n++){
+      const r = await geminiOnce(model, img);
+      if(r.ok){
+        const j = await r.json();
+        const parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
+        const t = parts.map(p => p.text || "").join("");
+        if(t){ if(db.ai.gmodel !== model && (last === 404 || !db.ai.gmodel)){ db.ai.gmodel = model; persist(); } return t; }
+        last = 500; break;
+      }
+      last = r.status;
+      if(r.status === 401 || r.status === 403) throw aiFail(r.status, "gemini");
+      if(r.status === 400){ let m = ""; try{ m = JSON.stringify(await r.json()); }catch(e){} if(/API key|API_KEY/i.test(m)) throw aiFail(400, "gemini"); break; }
+      if(r.status >= 500 && n === 0){ $("aiNote").textContent = "AIが混み合っています。もう一度試しています…"; await wait(1800); continue; }
+      break;
+    }
+    if(!queue.length && !listed){ listed = true; queue = (await listGemini()).filter(m => !tried.includes(m)); }
+    if(queue.length) $("aiNote").textContent = "別のAIモデルで読み取っています…";
+  }
+  const e = last === 400 ? new Error("http400") : aiFail(last || 500, "gemini"); e.provider = "gemini"; e.code = last; throw e;
 }
 async function findClaude(){
   const r = await fetch("https://api.anthropic.com/v1/models?limit=100", {referrerPolicy:"no-referrer",
@@ -1268,9 +1294,10 @@ async function readLabel(){
   }catch(e){
     const who = e.provider === "claude" ? "Claude" : "Gemini";
     $("aiNote").textContent = e.message === "key" ? "読み取れませんでした：" + who + "のキーが無効です。「設定」で確認してください。"
-      : e.message === "limit" ? "読み取れませんでした：" + who + "の利用上限に達しています。少し待つか、「設定」で別のAIに切り替えてください。"
-      : e.message === "busy" ? "読み取れませんでした：AIが混み合っています。少し待ってもう一度押してください。"
+      : e.message === "limit" ? "読み取れませんでした：" + who + "の利用上限に達しています。少し待つか、「設定」で別のAIに切り替えてください。" 
+      : e.message === "busy" ? "読み取れませんでした：AIが混み合っています。少し待ってもう一度押してください。" + (e.code ? "（" + e.code + "）" : "")
       : e.message === "parse" ? "ラベルをうまく読み取れませんでした。明るい場所で正面から撮った写真でお試しください。"
+      : /^http/.test(e.message) ? "読み取れませんでした（" + e.message.slice(4) + "）。もう一度押すか、手で入力してください。"
       : "読み取れませんでした（電波を確認してください）。手入力もできます。";
   }finally{ aiBusy = false; $("aiBtn").disabled = false; $("aiBtn").textContent = "✨ 写真から自動入力"; }
 }
