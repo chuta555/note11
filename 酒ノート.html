@@ -395,6 +395,8 @@ header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
 
 /* 種類が未選択のまま保存しようとしたとき */
 .seg.need button{border-color:#e0607a;box-shadow:inset 0 0 0 1px #e0607a;color:#f3b3c0;}
+
+.frm label.filebtn{flex:1;display:block;text-align:center;padding:15px 8px;border-radius:14px;background:linear-gradient(135deg,#e2c58f,#b38d55);color:#221a0e;font-weight:700;font-size:15px;margin:0;text-shadow:none;cursor:pointer;}
 </style>
 </head>
 <body>
@@ -643,8 +645,11 @@ header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
   <div class="sheet">
     <div class="sh-head"><span>記録をまとめて取り込む</span><button onclick="closeOv('ovImp')">閉じる</button></div>
     <div class="sh-body frm">
-      <p class="note">過去の購入履歴などを、まとめて一覧に入れます。Claudeが作った「SAKEADD:」で始まる文字をコピーしてから、下のボタンを押してください（「ペースト」と出たら押す）。</p>
-      <div class="sh-btns"><button class="pri big" onclick="takeImport()">📥 コピーした記録を取り込む</button></div>
+      <p class="note">過去の購入履歴などを、まとめて一覧に入れます。Claudeが作った取り込み用のファイル、または「SAKEADD:」で始まる文字を使います。</p>
+      <div class="sh-btns"><label class="filebtn" for="imp_file" onclick="picking=Date.now()">📄 ファイルから取り込む</label></div>
+      <input type="file" id="imp_file" accept=".txt,text/plain" class="hidden" onchange="impFile(this)">
+      <p class="note">件数が多いときはこちら。Claudeから受け取った取り込み用ファイル（.txt）を選びます。</p>
+      <div class="sh-btns"><button class="big" onclick="takeImport()">📥 コピーした記録を取り込む</button></div>
       <p class="note">取り込んだ記録は評価なしで入ります。あとから記録を開いて「編集・自分の評価」で、写真と点数を足せます。同じ記録（種類・銘柄・日付・場所が同じ）は二重に入りません。</p>
       <textarea id="imp_in" class="hidden" style="min-height:90px;font-size:11px" placeholder="うまくいかないときは、ここに貼り付けてもう一度押す"></textarea>
     </div>
@@ -670,7 +675,7 @@ header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
 
 <script>
 "use strict";
-const APP_VER = "1.4.0";
+const APP_VER = "1.5.0";
 /* ================= 暗号化ストレージ ================= */
 const SKEY = "sake_note_v1";          // 端末内の保存先（中身は暗号文のみ）
 const FKEY = "sake_note_fid_v1";
@@ -1714,6 +1719,14 @@ async function restoreBak(){
 /* ================= 記録をまとめて取り込む（購入履歴など） =================
    「SAKEADD:」＋記録の一覧（JSONをbase64にしたもの）を受け取り、評価なしの記録として足す */
 function openImp(){ $("imp_in").value = ""; $("imp_in").classList.add("hidden"); closeOv("ovSet"); $("ovImp").classList.add("show"); }
+async function impFile(inp){
+  picking = 0;
+  const f = inp.files && inp.files[0]; inp.value = "";
+  if(!f) return;
+  try{ $("imp_in").value = await f.text(); }catch(e){ alert("ファイルを読めませんでした。"); return; }
+  await takeImport();
+  $("imp_in").value = "";
+}
 async function takeImport(){
   let t = $("imp_in").value.trim();
   if(!t){ try{ t = (await navigator.clipboard.readText()).trim(); }catch(e){ t = ""; } }
