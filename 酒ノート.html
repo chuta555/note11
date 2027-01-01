@@ -611,6 +611,7 @@ header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
       <p class="note" id="s_fidNote"></p>
       <div class="sh-btns"><button onclick="changePass()">パスコードを変更</button></div>
       <div class="sh-btns"><button onclick="openBackup()">控え（暗号化テキスト）</button></div>
+      <div class="sh-btns"><button onclick="openImp()">記録をまとめて取り込む</button></div>
       <div class="sh-btns"><button onclick="openIcon()">ホーム画面のアイコンを変える</button></div>
       <div class="sh-btns"><button onclick="checkUpdate(true)">アプリの更新を確認</button></div>
       <p class="note">記録と写真はこのiPhoneの中に暗号化して保存しています。共有を設定した場合は、あいことばで暗号化したものだけをGitHubの非公開の保管場所に置きます。</p>
@@ -635,6 +636,19 @@ header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
   </div>
 </div>
 
+<!-- 記録をまとめて取り込む -->
+<div class="overlay" id="ovImp">
+  <div class="sheet">
+    <div class="sh-head"><span>記録をまとめて取り込む</span><button onclick="closeOv('ovImp')">閉じる</button></div>
+    <div class="sh-body frm">
+      <p class="note">過去の購入履歴などを、まとめて一覧に入れます。Claudeが作った「SAKEADD:」で始まる文字をコピーしてから、下のボタンを押してください（「ペースト」と出たら押す）。</p>
+      <div class="sh-btns"><button class="pri big" onclick="takeImport()">📥 コピーした記録を取り込む</button></div>
+      <p class="note">取り込んだ記録は評価なしで入ります。あとから記録を開いて「編集・自分の評価」で、写真と点数を足せます。同じ記録（種類・銘柄・日付・場所が同じ）は二重に入りません。</p>
+      <textarea id="imp_in" class="hidden" style="min-height:90px;font-size:11px" placeholder="うまくいかないときは、ここに貼り付けてもう一度押す"></textarea>
+    </div>
+  </div>
+</div>
+
 <!-- 控え -->
 <div class="overlay" id="ovBak">
   <div class="sheet">
@@ -654,7 +668,7 @@ header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
 
 <script>
 "use strict";
-const APP_VER = "1.2.0";
+const APP_VER = "1.3.0";
 /* ================= 暗号化ストレージ ================= */
 const SKEY = "sake_note_v1";          // 端末内の保存先（中身は暗号文のみ）
 const FKEY = "sake_note_fid_v1";
@@ -770,7 +784,7 @@ function fillThumbs(){
 /* ================= ロック ================= */
 let lockMode = "open";   // open | new | change
 const $ = id => document.getElementById(id);
-const OVS = ["ovDt","ovEdit","ovShare","ovSet","ovBak","ovIcon","ovPhoto","ovCrop"];
+const OVS = ["ovDt","ovEdit","ovShare","ovSet","ovBak","ovIcon","ovPhoto","ovCrop","ovImp"];
 function showLock(mode){
   lockMode = mode;
   document.body.classList.add("locked");
@@ -847,7 +861,7 @@ function lockNow(){
   crop = null; $("cropImg").removeAttribute("src");
   OVS.forEach(closeOv);
   $("list").innerHTML = ""; $("q").value = ""; $("dtBody").innerHTML = ""; $("zoomImg").removeAttribute("src"); $("phPrev").removeAttribute("src");
-  ["sy_word","sy_token","sy_newword","sy_in","s_gkey","s_ckey"].forEach(id => { $(id).value = ""; }); setSt("");
+  ["sy_word","sy_token","sy_newword","sy_in","s_gkey","s_ckey","imp_in"].forEach(id => { $(id).value = ""; }); setSt("");
   showLock("open");
 }
 async function unlockWith(p){
@@ -1690,6 +1704,33 @@ async function restoreBak(){
     KEY = r.key; SALT = r.salt; PASS = p; localStorage.removeItem(FKEY); db = normDB(r.data);
     persist(); closeOv("ovBak"); render(); toast("復元しました"); doSync(false);
   }catch(e){ alert("復元できませんでした（控えかパスコードが違います）"); }
+}
+
+/* ================= 記録をまとめて取り込む（購入履歴など） =================
+   「SAKEADD:」＋記録の一覧（JSONをbase64にしたもの）を受け取り、評価なしの記録として足す */
+function openImp(){ $("imp_in").value = ""; $("imp_in").classList.add("hidden"); closeOv("ovSet"); $("ovImp").classList.add("show"); }
+async function takeImport(){
+  let t = $("imp_in").value.trim();
+  if(!t){ try{ t = (await navigator.clipboard.readText()).trim(); }catch(e){ t = ""; } }
+  const m = t.replace(/\s+/g, "").match(/SAKEADD:([A-Za-z0-9+/=]+)/);
+  if(!m){ $("imp_in").classList.remove("hidden"); alert("取り込み用の文字が見つかりません。「SAKEADD:」で始まる文字を全部コピーしてから、もう一度押してください。\n（うまくいかないときは、下に出た欄に貼り付けてから押してください）"); return; }
+  let arr;
+  try{ arr = JSON.parse(b64u8(m[1])); if(!Array.isArray(arr)) throw 0; }
+  catch(e){ $("imp_in").classList.remove("hidden"); alert("コピーした文字が途中で切れているようです。全部をコピーし直してください。"); return; }
+  const s = v => (v === null || v === undefined) ? "" : String(v).trim();
+  const keyOf = h => [h.kind, h.name, h.date || "", h.place || ""].join("|");
+  const have = new Set(db.items.map(keyOf)), add = [], now = Date.now();
+  arr.forEach((o, i) => {
+    const h = {id:uid("s") + i, kind: KINDS.includes(s(o.kind)) ? s(o.kind) : "その他", name:s(o.name), maker:s(o.maker), area:s(o.area), spec:s(o.spec), vintage:s(o.vintage),
+      place:s(o.place), date: /^\d{4}-\d{2}-\d{2}$/.test(s(o.date)) ? s(o.date) : today(), by:db.cfg.me, ptype: s(o.ptype) === "グラス" ? "グラス" : "ボトル",
+      price: Number(o.price) > 0 ? Number(o.price) : "", memo:s(o.memo), photo:"", at:now, rt:{}};
+    if(!h.name || have.has(keyOf(h))) return;
+    have.add(keyOf(h)); add.push(h);
+  });
+  if(!add.length){ alert("新しく取り込む記録はありません（" + arr.length + "件とも登録済みです）。"); return; }
+  const skip = arr.length - add.length;
+  if(!confirm(add.length + "件を取り込みます。" + (skip ? "（" + skip + "件は登録済みのため入れません）" : "") + "\n\n" + add.slice(0, 8).map(h => "・" + h.name).join("\n") + (add.length > 8 ? "\n…ほか" + (add.length - 8) + "件" : ""))) return;
+  db.items.push(...add); persist(); closeOv("ovImp"); render(); toast(add.length + "件を取り込みました"); syncSoon();
 }
 
 /* ================= アイコンの変更 ================= */
