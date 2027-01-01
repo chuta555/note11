@@ -680,7 +680,7 @@ header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
 
 <script>
 "use strict";
-const APP_VER = "1.6.1";
+const APP_VER = "1.6.2";
 /* ================= 暗号化ストレージ ================= */
 const SKEY = "sake_note_v1";          // 端末内の保存先（中身は暗号文のみ）
 const FKEY = "sake_note_fid_v1";
@@ -1268,7 +1268,7 @@ function cropDone(){
   }catch(e){ alert("この写真は処理できませんでした。別の写真でお試しください。"); return; }
   closeOv("ovCrop"); crop = null; $("cropImg").removeAttribute("src");
   showPhoto();
-  if(aiOn()) readLabel();
+  if(aiOn()) readLabel(true);
 }
 /* 選び直さずに、同じ写真で範囲だけ決め直す */
 async function recrop(){
@@ -1442,8 +1442,13 @@ function parseLabel(t){
   return o || {};
 }
 let aiBusy = false;
-async function readLabel(){
+async function readLabel(auto){
   if(aiBusy) return;
+  /* すでに銘柄名が入っている記録は、写真を入れても勝手に書き換えない */
+  if($("e_name").value.trim()){
+    if(auto === true){ $("aiNote").textContent = "写真を入れました。入力済みの内容はそのままです（読み取り直すときは「✨ 写真から自動入力」）。"; return; }
+    if(!confirm("入力済みの銘柄・生産者・産地・年などを、写真から読み取った内容で書き換えます。よろしいですか？")) return;
+  }
   if(!edPhoto){ toast("先に写真を選んでください"); return; }
   if(!aiOn()){ alert("自動入力を使うには「設定」→「ラベルの自動読み取り」でAIのキーを入れてください。"); return; }
   aiBusy = true; const photoId = edPhoto.id;
