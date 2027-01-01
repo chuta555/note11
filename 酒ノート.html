@@ -381,6 +381,17 @@ body.sake #scene .b-wine{opacity:0;}
 .search{background:rgba(14,12,11,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-color:rgba(255,255,255,.16);}
 .search::placeholder{color:#b9b4aa;}
 header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
+
+/* 写真の範囲を決める画面 */
+#ovCrop{z-index:45;background:#060505;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 16px);}
+.crop-top{position:relative;z-index:1;font-family:var(--serif);font-size:17px;letter-spacing:.06em;color:#f6f1e7;}
+.crop-stage{flex:0 0 auto;touch-action:none;-webkit-user-select:none;user-select:none;}
+.crop-frame{position:relative;overflow:hidden;border-radius:14px;background:#111;box-shadow:0 0 0 2px var(--gold),0 0 0 2000px rgba(0,0,0,.55);}
+.crop-frame img{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;pointer-events:none;-webkit-user-drag:none;-webkit-touch-callout:none;}
+.crop-hint{font-size:12.5px;color:#c9c2b5;position:relative;z-index:1;}
+.crop-btns{display:flex;gap:8px;width:100%;max-width:430px;position:relative;z-index:1;}
+.crop-btns button{flex:1;padding:13px 4px;border-radius:14px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:#f2ede4;font-size:14px;}
+.crop-btns button.pri{flex:2.4;background:linear-gradient(135deg,#e2c58f,#b38d55);color:#221a0e;font-weight:700;border:0;}
 </style>
 </head>
 <body>
@@ -452,6 +463,19 @@ header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
 <!-- 写真の拡大 -->
 <div class="overlay" id="ovPhoto" onclick="closeOv('ovPhoto')"><img id="zoomImg" alt=""></div>
 
+<!-- 写真の範囲を決める（指で広げて拡大・1本指で移動） -->
+<div class="overlay" id="ovCrop">
+  <div class="crop-top">エチケットを枠に合わせる</div>
+  <div class="crop-stage" id="cropStage"><div class="crop-frame" id="cropFrame"><img id="cropImg" alt="" draggable="false"></div></div>
+  <div class="crop-hint">2本の指で広げると拡大、1本の指で動かせます</div>
+  <div class="crop-btns">
+    <button type="button" onclick="cropZoom(1/1.3)" aria-label="縮小">−</button>
+    <button type="button" onclick="cropZoom(1.3)" aria-label="拡大">＋</button>
+    <button type="button" onclick="cropCancel()">やめる</button>
+    <button type="button" class="pri" onclick="cropDone()">この範囲で決定</button>
+  </div>
+</div>
+
 <!-- 追加・編集 -->
 <div class="overlay" id="ovEdit">
   <div class="sheet sheet-scenic" id="edSheet">
@@ -459,13 +483,14 @@ header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
     <div class="sh-head"><span id="edTitle">記録</span><button onclick="closeOv('ovEdit')">閉じる</button></div>
     <div class="sh-body frm">
       <label class="phbox" id="phBox" for="phFile">
-        <span id="phEmpty"><span class="ic">📷</span><br><b>エチケットの写真を選ぶ</b><br><small>写真アプリから選ぶ／その場で撮る</small></span>
+        <span id="phEmpty"><span class="ic">📷</span><br><b>エチケットの写真を選ぶ</b><br><small>写真アプリから選ぶ／その場で撮る（選んだあと拡大できます）</small></span>
         <img id="phPrev" class="hidden" alt="">
       </label>
       <input type="file" id="phFile" accept="image/*" class="hidden" onchange="onPick(this)">
       <div class="sh-btns ph-btns">
         <button class="pri" id="aiBtn" onclick="readLabel()">✨ 写真から自動入力</button>
-        <button onclick="pastePhoto()">貼り付け</button>
+        <button id="phPasteBtn" onclick="pastePhoto()">貼り付け</button>
+        <button class="hidden" id="phCropBtn" onclick="recrop()">範囲を直す</button>
         <button class="del hidden" id="phDelBtn" onclick="dropPhoto()">外す</button>
       </div>
       <div class="ainote" id="aiNote"></div>
@@ -626,7 +651,7 @@ header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
 
 <script>
 "use strict";
-const APP_VER = "1.0.1";
+const APP_VER = "1.1.0";
 /* ================= 暗号化ストレージ ================= */
 const SKEY = "sake_note_v1";          // 端末内の保存先（中身は暗号文のみ）
 const FKEY = "sake_note_fid_v1";
@@ -742,7 +767,7 @@ function fillThumbs(){
 /* ================= ロック ================= */
 let lockMode = "open";   // open | new | change
 const $ = id => document.getElementById(id);
-const OVS = ["ovDt","ovEdit","ovShare","ovSet","ovBak","ovIcon","ovPhoto"];
+const OVS = ["ovDt","ovEdit","ovShare","ovSet","ovBak","ovIcon","ovPhoto","ovCrop"];
 function showLock(mode){
   lockMode = mode;
   document.body.classList.add("locked");
@@ -816,6 +841,7 @@ $("lkReset").onclick = () => {
 };
 function lockNow(){
   KEY = null; PASS = null; db = freshDB(); thumbs = new Map(); phKeys = new Set(); edPhoto = null;
+  crop = null; $("cropImg").removeAttribute("src");
   OVS.forEach(closeOv);
   $("list").innerHTML = ""; $("q").value = ""; $("dtBody").innerHTML = ""; $("zoomImg").removeAttribute("src"); $("phPrev").removeAttribute("src");
   ["sy_word","sy_token","sy_newword","sy_in","s_gkey","s_ckey"].forEach(id => { $(id).value = ""; }); setSt("");
@@ -1093,6 +1119,7 @@ function showPhoto(){
   const has = !!edPhoto;
   $("phEmpty").classList.toggle("hidden", has); $("phPrev").classList.toggle("hidden", !has);
   $("phBox").classList.toggle("has", has); $("phDelBtn").classList.toggle("hidden", !has);
+  $("phCropBtn").classList.toggle("hidden", !has); $("phPasteBtn").classList.toggle("hidden", has);
   if(has) $("phPrev").src = edPhoto.full; else $("phPrev").removeAttribute("src");
   $("aiBtn").classList.toggle("hidden", !aiOn());
   $("aiNote").textContent = aiOn() ? "" : "自動入力を使うには「設定」→「ラベルの自動読み取り」でAIのキーを入れてください。";
@@ -1135,12 +1162,82 @@ function stepSc(i, d){ setSc(i, edScores[i] + d); }
 /* ---- 写真の窓口 ---- */
 $("phBox").addEventListener("click", () => { picking = Date.now(); });
 async function takeImage(src){
+  try{ openCrop(await loadImg(src)); }
+  catch(e){ alert("この写真は読み込めませんでした。別の写真でお試しください。"); }
+}
+/* ---- 写真の範囲を決める：枠の中で、指で広げて拡大・1本指で移動 ---- */
+let crop = null;                        // {im, fw, fh, s, min, tx, ty}
+const cropPts = new Map();
+function openCrop(im){
+  const fw0 = Math.min(window.innerWidth - 32, 430), availH = Math.max(220, window.innerHeight - 250);
+  let fw = fw0, fh = fw * 4 / 3;
+  if(fh > availH){ fh = availH; fw = fh * 3 / 4; }
+  fw = Math.round(fw); fh = Math.round(fh);
+  const w = im.naturalWidth, h = im.naturalHeight, min = Math.max(fw / w, fh / h);
+  crop = {im, fw, fh, min, s:min, tx:(fw - w * min) / 2, ty:(fh - h * min) / 2};
+  $("cropFrame").style.width = fw + "px"; $("cropFrame").style.height = fh + "px";
+  const ci = $("cropImg"); ci.src = im.src; ci.style.width = w + "px"; ci.style.height = h + "px";
+  cropPts.clear(); cropDraw();
+  $("ovCrop").classList.add("show");
+}
+function cropDraw(){
+  const c = crop; if(!c) return;
+  c.s = Math.max(c.min, Math.min(c.min * 10, c.s));
+  c.tx = Math.min(0, Math.max(c.fw - c.im.naturalWidth * c.s, c.tx));
+  c.ty = Math.min(0, Math.max(c.fh - c.im.naturalHeight * c.s, c.ty));
+  $("cropImg").style.transform = "translate(" + c.tx + "px," + c.ty + "px) scale(" + c.s + ")";
+}
+function cropZoomAt(px, py, f){
+  const c = crop; if(!c) return;
+  const ns = Math.max(c.min, Math.min(c.min * 10, c.s * f)), k = ns / c.s;
+  c.tx = px - (px - c.tx) * k; c.ty = py - (py - c.ty) * k; c.s = ns;
+}
+function cropZoom(f){ if(!crop) return; cropZoomAt(crop.fw / 2, crop.fh / 2, f); cropDraw(); }
+(function(){
+  const st = $("cropStage");
+  const pos = e => { const r = $("cropFrame").getBoundingClientRect(); return {x:e.clientX - r.left, y:e.clientY - r.top}; };
+  st.addEventListener("pointerdown", e => { if(!crop) return; try{ st.setPointerCapture(e.pointerId); }catch(x){} cropPts.set(e.pointerId, pos(e)); e.preventDefault(); });
+  st.addEventListener("pointermove", e => {
+    if(!crop || !cropPts.has(e.pointerId)) return;
+    const before = [...cropPts.values()], p = pos(e);
+    cropPts.set(e.pointerId, p);
+    const after = [...cropPts.values()];
+    if(after.length === 1){ crop.tx += p.x - before[0].x; crop.ty += p.y - before[0].y; }
+    else if(after.length >= 2){
+      const d = a => Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), mid = a => ({x:(a[0].x + a[1].x) / 2, y:(a[0].y + a[1].y) / 2});
+      const m0 = mid(before), m1 = mid(after), d0 = d(before), d1 = d(after);
+      crop.tx += m1.x - m0.x; crop.ty += m1.y - m0.y;
+      if(d0 > 0) cropZoomAt(m1.x, m1.y, d1 / d0);
+    }
+    cropDraw(); e.preventDefault();
+  });
+  const end = e => { cropPts.delete(e.pointerId); };
+  st.addEventListener("pointerup", end); st.addEventListener("pointercancel", end);
+  /* Safariのページ全体の拡大が働かないようにする */
+  ["gesturestart","gesturechange","gestureend"].forEach(n => st.addEventListener(n, e => e.preventDefault()));
+})();
+function cropCancel(){ closeOv("ovCrop"); crop = null; $("cropImg").removeAttribute("src"); }
+function cropDone(){
+  const c = crop; if(!c) return;
+  const sx = -c.tx / c.s, sy = -c.ty / c.s, sw = c.fw / c.s, sh = c.fh / c.s;
+  const cut = (max, q) => {
+    const k = Math.min(1, max / Math.max(sw, sh)), cv = document.createElement("canvas");
+    cv.width = Math.max(1, Math.round(sw * k)); cv.height = Math.max(1, Math.round(sh * k));
+    const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);
+    g.imageSmoothingQuality = "high"; g.drawImage(c.im, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+    return cv.toDataURL("image/jpeg", q);
+  };
   try{
-    const im = await loadImg(src);
-    edPhoto = {id:uid("p"), full:shrink(im, 1100, .78), thumb:shrink(im, 220, .72), isNew:true};
-    showPhoto();
-    if(aiOn()) readLabel();
-  }catch(e){ alert("この写真は読み込めませんでした。別の写真でお試しください。"); }
+    edPhoto = {id:uid("p"), full:cut(1100, .8), thumb:cut(220, .72), isNew:true, src:c.im};
+  }catch(e){ alert("この写真は処理できませんでした。別の写真でお試しください。"); return; }
+  closeOv("ovCrop"); crop = null; $("cropImg").removeAttribute("src");
+  showPhoto();
+  if(aiOn()) readLabel();
+}
+/* 選び直さずに、同じ写真で範囲だけ決め直す */
+async function recrop(){
+  if(!edPhoto) return;
+  try{ openCrop(edPhoto.src || await loadImg(edPhoto.full)); }catch(e){ toast("写真を開けませんでした"); }
 }
 async function onPick(inp){
   picking = 0;
@@ -1626,6 +1723,7 @@ function applyUpdate(){ const u = new URL(location.href); u.searchParams.set("v"
 
 function closeOv(id){ $(id).classList.remove("show"); }
 OVS.forEach(id => $(id).addEventListener("click", e => {
+  if(id === "ovCrop") return;
   if(e.target.id === id){ id === "ovSet" ? closeSet() : closeOv(id); }
 }));
 
