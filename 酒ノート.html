@@ -1,0 +1,1629 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0d0a0b">
+<meta name="apple-mobile-web-app-title" content="酒ノート">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com https://generativelanguage.googleapis.com https://api.anthropic.com; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<link rel="apple-touch-icon" id="ati" href="icon.png">
+<script>(function(){var m=/[?&]icon=(wine|sake|gold)\b/.exec(location.search);if(m)document.getElementById("ati").href="icon-"+m[1]+".png";})();</script>
+<title>酒ノート</title>
+<style>
+  :root{
+    --ink:#1b2530; --soft:#5a6673; --paper:#f3f0eb; --card:#fff; --line:#ddd6cc;
+    --ok:#2e8b57; --bad:#d14343; --accent:#e07b2e; --accent-d:#c2611a; --b:#2b6cb0;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;}
+  body{font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;
+    background:var(--paper);color:var(--ink);font-size:15px;line-height:1.55;padding-bottom:40px;}
+  .num{font-variant-numeric:tabular-nums;}
+  @media (min-width:600px){ body{max-width:560px;margin:0 auto;box-shadow:0 0 0 1px var(--line);min-height:100vh;} .sheet{max-width:560px;margin:0 auto;} .toast{max-width:536px;margin:0 auto;} }
+  button{font-family:inherit;}
+  .hidden{display:none !important;}
+  body.locked main, body.locked header, body.shield main, body.shield header, body.shield .overlay, body.shield .toast{visibility:hidden;}
+
+  /* ===== ロック画面 ===== */
+  #lock{position:fixed;inset:0;z-index:50;background:var(--ink);color:#fff;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;}
+  #lock h2{margin:0 0 6px;font-size:18px;letter-spacing:.08em;}
+  #lock p{margin:0 0 18px;font-size:12px;color:#aab7c4;text-align:center;}
+  #lock input{width:220px;font-size:24px;text-align:center;letter-spacing:.3em;padding:10px;
+    border-radius:10px;border:none;margin-bottom:10px;}
+  #lock input#lkName{font-size:18px;letter-spacing:0;}
+  #lock .lbtn{width:220px;padding:12px;border-radius:10px;border:none;background:var(--accent);
+    color:#fff;font-size:16px;font-weight:700;}
+  #lock .lerr{color:#ffb4b4;font-size:13px;min-height:20px;margin-top:8px;text-align:center;}
+  #lock .fid{background:#fff;color:var(--ink);margin-bottom:14px;}
+  #lock .lkor{font-size:12px;color:#aab7c4;margin-bottom:10px;}
+  #lock .reset{margin-top:36px;background:none;border:none;color:#7f8c99;font-size:11px;text-decoration:underline;}
+
+  /* ===== ヘッダ ===== */
+  header{background:var(--ink);color:#eef3f8;padding:calc(12px + env(safe-area-inset-top)) 14px 10px;
+    position:sticky;top:0;z-index:10;}
+  .hd{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+  header h1{font-size:17px;margin:0;letter-spacing:.06em;white-space:nowrap;}
+  .hd-btns{display:flex;gap:6px;}
+  .hd-btns button{background:#26313d;border:none;color:#cfdae4;font-size:12px;padding:6px 10px;border-radius:8px;}
+  .hd-btns .share{background:var(--accent);color:#fff;font-weight:700;}
+  .sync-st{font-size:11px;color:#8fa0b1;margin-top:4px;text-align:right;min-height:15px;}
+  .sync-st.err{color:#ffb4b4;}
+  .search{margin-top:5px;width:100%;font-size:16px;padding:7px 10px;border-radius:8px;border:none;background:#26313d;color:#fff;}
+  .search::placeholder{color:#8796a5;}
+
+  main{padding:12px 14px;}
+  h3{font-size:13px;color:var(--soft);margin:14px 2px 8px;font-weight:700;}
+
+  /* ===== 並び替え ===== */
+  .ctl{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;}
+  .ctl-lab{font-size:11px;color:var(--soft);margin:0 2px 5px;}
+  .pills{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;}
+  .pills::-webkit-scrollbar{display:none;}
+  .pill{flex:0 0 auto;border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font-size:13px;color:var(--ink);white-space:nowrap;}
+  .pill.on{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:700;}
+  .ctl-row{display:flex;gap:8px;margin-top:9px;}
+  .ctl-row select{flex:1;min-width:0;font-family:inherit;font-size:14px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);}
+  .dir{flex:0 0 auto;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;font-size:13px;}
+
+  /* ===== 宿カード ===== */
+  .hcard{display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;
+    padding:10px 12px;margin-bottom:8px;width:100%;text-align:left;color:var(--ink);font-size:inherit;}
+  .rank{flex:0 0 26px;font-size:15px;font-weight:700;color:var(--soft);text-align:center;}
+  .rank.r1{color:#c99a06;} .rank.r2{color:#8a96a3;} .rank.r3{color:#b0703a;}
+  .hmain{flex:1;min-width:0;}
+  .hname{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .hsub{font-size:11px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .tag{display:inline-block;font-size:10px;font-weight:700;color:#fff;background:var(--b);border-radius:999px;padding:0 7px;margin-right:5px;vertical-align:1px;}
+  .tag.ryokan{background:#8a5a2b;} .tag.other{background:#6b7785;}
+  .bars{display:grid;grid-template-columns:repeat(6,1fr);gap:3px;margin-top:6px;}
+  .bar{height:5px;border-radius:3px;background:#eee7dd;overflow:hidden;}
+  .bar i{display:block;height:100%;background:var(--accent);}
+  .bar.hl i{background:var(--ink);}
+  .hscore{flex:0 0 auto;text-align:right;}
+  .hscore b{display:block;font-size:22px;line-height:1.1;color:var(--accent-d);}
+  .hscore small{font-size:10px;color:var(--soft);}
+  .empty{text-align:center;color:var(--soft);font-size:13px;padding:18px;background:var(--card);
+    border:1px dashed var(--line);border-radius:12px;}
+  .addbar{display:flex;gap:8px;margin-top:14px;}
+  .addbar button{flex:1;padding:12px;border-radius:12px;border:1px solid var(--accent);background:var(--accent);color:#fff;font-size:15px;font-weight:700;}
+
+  /* ===== シート ===== */
+  .overlay{position:fixed;inset:0;z-index:30;display:none;background:rgba(20,28,36,.5);align-items:flex-end;}
+  .overlay.show{display:flex;}
+  .sheet{background:#fff;width:100%;border-radius:16px 16px 0 0;max-height:92vh;display:flex;flex-direction:column;}
+  .sh-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:13px 16px;background:var(--ink);
+    color:#fff;border-radius:16px 16px 0 0;font-weight:700;}
+  .sh-head span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .sh-head button{flex:0 0 auto;border:none;background:var(--accent);color:#fff;font-size:14px;font-weight:700;padding:7px 16px;border-radius:8px;}
+  .sh-body{padding:14px 16px calc(16px + env(safe-area-inset-bottom));overflow-y:auto;}
+  .frm label{display:block;font-size:12px;color:var(--soft);margin:10px 0 3px;}
+  .frm input,.frm select,.frm textarea{width:100%;font-family:inherit;font-size:16px;padding:9px 10px;
+    border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);}
+  .frm textarea{min-height:80px;}
+  .frm .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .note{font-size:12px;color:var(--soft);margin:6px 0;}
+  .sh-btns{display:flex;gap:8px;margin-top:16px;}
+  .sh-btns button{flex:1;padding:12px;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:14px;font-weight:700;color:var(--ink);}
+  .sh-btns .pri{background:var(--accent);border-color:var(--accent);color:#fff;}
+  .sh-btns .big{padding:16px;font-size:16px;}
+  .sh-btns .del{color:var(--bad);border-color:#e6c3c3;font-weight:400;}
+
+  /* 評価入力 */
+  .sc{border-top:1px solid var(--line);padding:9px 0 6px;}
+  .sc-top{display:flex;justify-content:space-between;align-items:center;}
+  .sc-top span{font-size:14px;font-weight:700;}
+  .sc-top b{font-size:20px;color:var(--accent-d);min-width:46px;text-align:right;}
+  .sc-row{display:flex;align-items:center;gap:8px;margin-top:4px;}
+  .sc-row button{flex:0 0 40px;height:36px;border:1px solid var(--line);background:#fff;border-radius:8px;font-size:18px;color:var(--ink);}
+  .sc-row input[type=range]{flex:1;padding:0;border:none;accent-color:var(--accent);height:30px;}
+  .sc-total{display:flex;justify-content:space-between;align-items:baseline;background:#fbf4ec;border-radius:10px;padding:8px 12px;margin-top:8px;}
+  .sc-total b{font-size:24px;color:var(--accent-d);}
+  .other{font-size:12px;color:var(--soft);background:#f3f6f9;border-radius:8px;padding:8px 10px;margin-top:10px;}
+
+  /* 詳細 */
+  .radar{display:block;margin:0 auto;max-width:390px;width:100%;}
+  .legend{display:flex;justify-content:center;gap:14px;font-size:12px;margin:4px 0 6px;}
+  .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-2px;}
+  .dt-total{text-align:center;margin:4px 0 8px;}
+  .dt-total b{font-size:34px;color:var(--accent-d);}
+  .dt-total small{display:block;font-size:12px;color:var(--soft);}
+  .dt-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px;}
+  .dt-row .v{font-weight:700;white-space:nowrap;}
+  .dt-row .v small{font-weight:400;color:var(--soft);font-size:11px;margin-left:6px;}
+  .dt-info{font-size:13px;color:var(--soft);margin-top:12px;white-space:pre-wrap;}
+
+  /* ===== トースト ===== */
+  .toast{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom));left:12px;right:12px;z-index:60;
+    background:var(--ink);color:#fff;padding:12px 14px;border-radius:12px;font-size:14px;
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    opacity:0;pointer-events:none;transition:opacity .2s;}
+  .toast.show{opacity:1;pointer-events:auto;}
+  .toast button{border:none;background:#fff;color:var(--ink);font-weight:700;font-size:14px;padding:7px 14px;border-radius:8px;white-space:nowrap;}
+
+
+/* ===== DESIGN : dark luxury stay journal ===== */
+:root{
+  --ink:#f2ede4; --soft:#9da3ad; --paper:#16181d; --card:#23262d; --line:rgba(255,255,255,.08);
+  --gold:#cfae74; --gold-d:#a8844f; --accent:#cfae74; --accent-d:#d9b980; --bad:#e0727a; --b:#6f8fb0;
+  --serif:"Hiragino Mincho ProN","Yu Mincho","YuMincho","Noto Serif JP",Georgia,serif;
+  color-scheme:dark;
+}
+html{background:#121418;}
+body{background:radial-gradient(ellipse at 50% -10%,#2b2f38 0,#191b20 45%,#131519 100%) fixed;color:var(--ink);letter-spacing:.01em;-webkit-font-smoothing:antialiased;}
+@media (min-width:600px){ body{max-width:560px;box-shadow:0 0 0 1px #24272e;} }
+button{cursor:pointer;transition:transform .15s ease,background .2s ease,border-color .2s ease;}
+button:active{transform:scale(.98);}
+.gold-btn,.sh-btns .pri,#lock .lbtn,.addbar button,.hd-btns .share,.sh-head button,.toast button{
+  background:linear-gradient(135deg,#e2c48f 0%,#c9a46a 55%,#a9824d 100%) !important;color:#1b1d22 !important;border:none !important;
+  box-shadow:0 6px 18px rgba(207,174,116,.22);font-weight:700;}
+
+/* lock */
+#lock{background:radial-gradient(ellipse at 50% 20%,#30343e 0,#1a1c22 55%,#111216 100%);}
+#lock:before{content:"STAY  NOTE";position:absolute;top:calc(22% - 40px);font-size:10px;letter-spacing:.5em;color:var(--gold);}
+#lock h2{font-family:var(--serif);font-size:32px;font-weight:600;letter-spacing:.14em;margin-bottom:12px;}
+#lock p{font-size:12.5px;color:#a7adb6;line-height:1.8;}
+#lock input{width:min(280px,85vw);padding:14px;border-radius:14px;background:rgba(255,255,255,.07);color:#fff;border:1px solid rgba(255,255,255,.12);}
+#lock input::placeholder{color:#8a909a;}
+#lock .lbtn{width:min(280px,85vw);padding:14px;border-radius:14px;letter-spacing:.06em;}
+#lock .fid{background:rgba(255,255,255,.08) !important;color:#f2ede4 !important;border:1px solid rgba(207,174,116,.5) !important;box-shadow:none;}
+#lock .lkor{color:#8a909a;}
+#lock .reset{color:#7d838d;}
+
+/* header */
+header{background:linear-gradient(180deg,rgba(22,24,29,.96),rgba(22,24,29,.88));backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  padding:calc(16px + env(safe-area-inset-top)) 18px 14px;border-bottom:1px solid rgba(255,255,255,.06);}
+header h1{font-family:var(--serif);font-size:25px;font-weight:600;letter-spacing:.1em;color:#f6f1e7;}
+header h1:before{content:"STAY NOTE";display:block;font-family:-apple-system,"Hiragino Sans",sans-serif;font-size:9px;letter-spacing:.42em;color:var(--gold);font-weight:600;margin-bottom:3px;}
+.hd-btns{gap:7px;}
+.hd-btns button{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);color:#d9d4cb;font-size:11.5px;padding:8px 11px;border-radius:999px;}
+.hd-btns .share{padding:8px 13px;border-radius:999px;}
+.sync-st{color:#8d939c;font-size:10px;margin-top:6px;min-height:13px;}
+.sync-st.err{color:var(--bad);}
+.search{margin-top:6px;padding:12px 16px;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#fff;font-size:15px;}
+.search::placeholder{color:#868c96;}
+
+main{padding:18px 16px 40px;}
+h3{color:#a9aeb7;font-size:12px;letter-spacing:.06em;}
+.ctl{background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:18px;padding:14px;}
+.ctl-lab{font-family:var(--serif);font-size:15px;color:#eee8dd;letter-spacing:.06em;margin:0 2px 10px;}
+.pill{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);color:#c9c4bb;border-radius:999px;padding:7px 14px;font-size:12.5px;}
+.pill.on{background:transparent;border-color:var(--gold);color:var(--gold);font-weight:700;box-shadow:inset 0 0 0 1px var(--gold);}
+.ctl-row select,.dir{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:#e6e1d8;border-radius:12px;padding:9px 10px;font-size:12.5px;}
+
+/* list */
+#hList{font-family:var(--serif);font-size:16px;color:#eee8dd;letter-spacing:.05em;margin:22px 4px 12px;font-weight:600;}
+.hcard{background:linear-gradient(145deg,rgba(255,255,255,.06),rgba(255,255,255,.025));border:1px solid rgba(255,255,255,.08);
+  border-radius:18px;padding:15px 14px;margin-bottom:11px;color:var(--ink);box-shadow:0 10px 26px rgba(0,0,0,.25);}
+.rank{font-family:var(--serif);font-size:18px;color:#7f858f;}
+.rank.r1{color:#e3c58e;} .rank.r2{color:#c7ccd3;} .rank.r3{color:#c08a5a;}
+.hname{font-family:var(--serif);font-size:17px;font-weight:600;color:#f6f1e7;letter-spacing:.03em;}
+.hsub{color:#959ba4;font-size:11px;margin-top:3px;}
+.tag{background:rgba(111,143,176,.25);color:#b9cde2;border:1px solid rgba(111,143,176,.45);font-size:9.5px;padding:1px 8px;}
+.tag.ryokan{background:rgba(207,174,116,.16);color:#e3c58e;border-color:rgba(207,174,116,.45);}
+.tag.other{background:rgba(255,255,255,.07);color:#c2c6cc;border-color:rgba(255,255,255,.15);}
+.bars{gap:4px;margin-top:10px;}
+.bar{height:3px;background:rgba(255,255,255,.08);}
+.bar i{background:linear-gradient(90deg,#a9824d,#e2c48f);}
+.bar.hl i{background:#fff;}
+.hscore b{font-family:var(--serif);font-size:27px;font-weight:600;color:var(--gold);letter-spacing:-.01em;}
+.hscore small{color:#8d939c;font-size:9.5px;letter-spacing:.08em;}
+.empty{background:rgba(255,255,255,.03);border:1px dashed rgba(255,255,255,.14);color:#9aa0a9;border-radius:18px;}
+.addbar button{padding:15px;border-radius:16px;font-size:15px;letter-spacing:.08em;}
+
+/* sheets */
+.overlay{background:rgba(5,6,8,.62);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);}
+.sheet{background:#1d2026;border-radius:24px 24px 0 0;border-top:1px solid rgba(255,255,255,.08);box-shadow:0 -18px 50px rgba(0,0,0,.5);}
+.sh-head{background:transparent;border-radius:24px 24px 0 0;padding:18px 18px 10px;border-bottom:1px solid rgba(255,255,255,.06);}
+.sh-head span{font-family:var(--serif);font-size:19px;font-weight:600;color:#f6f1e7;letter-spacing:.04em;}
+.sh-head button{border-radius:999px;padding:7px 16px;font-size:12px;}
+.frm label{color:#9aa0a9;font-size:11.5px;letter-spacing:.04em;}
+.frm input,.frm select,.frm textarea{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:#f2ede4;border-radius:12px;}
+.frm input:focus,.frm select:focus,.frm textarea:focus,.search:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(207,174,116,.15);}
+.note{color:#8f959e;line-height:1.8;}
+.note a{color:#b8bcc3 !important;}
+.sh-btns button{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:#e6e1d8;border-radius:14px;}
+.sh-btns .del{background:transparent;border-color:rgba(224,114,122,.4);color:var(--bad);}
+.sc{border-top:1px solid rgba(255,255,255,.07);}
+.sc-top span{color:#e9e4da;}
+.sc-top b{font-family:var(--serif);color:var(--gold);font-size:22px;}
+.sc-row button{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#f2ede4;border-radius:10px;}
+.sc-row input[type=range]{accent-color:var(--gold);}
+.sc-total{background:linear-gradient(135deg,rgba(207,174,116,.16),rgba(207,174,116,.05));border:1px solid rgba(207,174,116,.3);border-radius:14px;}
+.sc-total span{color:#d8d2c6;}
+.sc-total b{font-family:var(--serif);color:var(--gold);font-size:28px;}
+.other{background:rgba(255,255,255,.04);color:#a5abb4;border:1px solid rgba(255,255,255,.07);}
+
+/* detail */
+.dt-total{background:linear-gradient(145deg,rgba(207,174,116,.18),rgba(207,174,116,.04));border:1px solid rgba(207,174,116,.32);border-radius:20px;padding:16px 10px 14px;}
+.dt-total b{font-family:var(--serif);font-size:46px;font-weight:600;color:var(--gold);}
+.dt-total small{color:#c9c2b5;letter-spacing:.1em;}
+.legend{color:#c9c4bb;}
+.dt-row{border-bottom:1px solid rgba(255,255,255,.07);color:#d9d4cb;}
+.dt-row .v{font-family:var(--serif);color:#f6f1e7;font-size:16px;}
+.dt-row .v small{font-family:-apple-system,"Hiragino Sans",sans-serif;color:#8d939c;}
+.dt-info{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:14px;padding:13px;color:#a9afb8;line-height:1.9;}
+
+.toast{background:#2a2e36;border:1px solid rgba(207,174,116,.35);color:#f2ede4;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.45);}
+@media(max-width:380px){ .hd-btns button{padding:7px 8px;font-size:10.5px;} header h1{font-size:22px;} }
+
+/* ===== 背景シーン ===== */
+html,body{background:#0d0f14 !important;}
+#scene{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;}
+#scene svg{position:absolute;top:0;left:50%;transform:translateX(-50%);width:max(100%,calc(100vh * 390 / 844));height:100%;min-height:100%;}
+#photo{position:absolute;inset:0;background:url("bg.jpg") center 30%/cover no-repeat;}
+#sceneShade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,12,16,.15) 0,rgba(10,12,16,0) 22%,rgba(10,12,16,.25) 42%,rgba(10,12,16,.78) 62%,rgba(10,12,16,.9) 100%);}
+header,main{position:relative;z-index:1;}
+header{background:rgba(12,14,19,.28) !important;border-bottom:1px solid rgba(255,255,255,.05);}
+.hero{padding:14px 6px 0;min-height:272px;}
+.hero-k{font-size:10px;letter-spacing:.45em;color:#f0d29b;text-shadow:0 1px 8px rgba(0,0,0,.5);}
+.hero-t{font-family:var(--serif);font-size:30px;line-height:1.45;font-weight:600;color:#fff;letter-spacing:.06em;margin-top:10px;text-shadow:0 2px 16px rgba(0,0,0,.55);}
+.hero-s{font-size:12px;color:#f3e6cf;margin-top:10px;letter-spacing:.08em;text-shadow:0 1px 8px rgba(0,0,0,.6);}
+.ctl,.hcard,.empty{background:rgba(22,25,31,.62) !important;backdrop-filter:blur(14px) saturate(120%);-webkit-backdrop-filter:blur(14px) saturate(120%);}
+.hcard{border-color:rgba(255,255,255,.1);}
+#lock{background:rgba(8,10,14,.45) !important;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);z-index:50;}
+#lock input{background:rgba(15,17,22,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);}
+#lock h2,#lock p{text-shadow:0 2px 12px rgba(0,0,0,.6);}
+.overlay{z-index:30;}
+.toast{z-index:60;}
+
+/* iPhoneの日付欄のずれ・空欄表示を直す */
+.frm .row2 > div{min-width:0;}
+.frm input{min-width:0;max-width:100%;}
+.frm input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:46px;min-height:46px;line-height:24px;padding:10px 12px;text-align:left;}
+.frm input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0;}
+.frm input[type=date]::-webkit-calendar-picker-indicator{filter:invert(.8);}
+.frm input[type=number],.frm input:not([type]),.frm select{height:46px;}
+
+/* 宿を追加・編集の画面に、背景の風景を薄く敷く */
+.sheet-scenic{position:relative;overflow:hidden;}
+.sheet-bg{position:absolute;inset:0;z-index:0;pointer-events:none;opacity:.85;}
+.sheet-bg svg{position:absolute;top:-210px;left:50%;transform:translateX(-50%);width:max(100%,560px);height:auto;}
+.sheet-photo{position:absolute;inset:0;background:url("bg-day.jpg") center top/cover no-repeat;}
+.sheet-bg:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(29,32,38,0) 0,rgba(29,32,38,.1) 40%,rgba(29,32,38,.85) 72%,#1d2026 100%);}
+.sheet-scenic .sh-head,.sheet-scenic .sh-body{position:relative;z-index:1;}
+.sheet-scenic .sh-head{background:transparent;}
+.sheet-scenic .frm input,.sheet-scenic .frm select,.sheet-scenic .frm textarea{background:rgba(20,22,28,.62);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);}
+
+/* 総合点の色分け */
+.hscore b.lo,.dt-total b.lo,.sc-total b.lo{color:#7fa8e6 !important;}
+.hscore b.hi,.dt-total b.hi,.sc-total b.hi{color:#ff6f7d !important;}
+
+.sheet-scenic .frm label,.sheet-scenic .sh-head span,.sheet-scenic h3{text-shadow:0 1px 6px rgba(0,0,0,.55);color:#f4f1ea;}
+
+/* 宿泊日の並び替えボタン */
+.date-row{display:flex;align-items:center;gap:8px;margin-top:10px;}
+.date-lab{flex:1;font-size:12px;color:#a9aeb7;letter-spacing:.04em;}
+.dbtn{flex:0 0 auto;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);color:#e6e1d8;border-radius:999px;padding:7px 14px;font-size:12.5px;}
+.dbtn.on{border-color:var(--gold);color:var(--gold);font-weight:700;box-shadow:inset 0 0 0 1px var(--gold);}
+
+/* ===== 酒ノート：追加デザイン ===== */
+html,body{background:#0d0a0b !important;}
+#lock:before{content:"SAKE  &  WINE  NOTE";}
+header h1:before{content:"SAKE & WINE NOTE";}
+#scene .bgl{position:absolute;inset:0;transition:opacity .7s ease;}
+#scene .b-sake{opacity:0;}
+body.sake #scene .b-sake{opacity:1;}
+body.sake #scene .b-wine{opacity:0;}
+.hero{min-height:262px;}
+
+/* 種類の切り替え */
+.ktabs{display:flex;gap:8px;margin:0 0 12px;}
+.ktab{flex:1;padding:11px 2px;border-radius:14px;background:rgba(22,25,31,.62);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border:1px solid rgba(255,255,255,.12);color:#d9d4cb;font-size:13.5px;font-family:var(--serif);letter-spacing:.06em;}
+.ktab.on{border-color:var(--gold);color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold);font-weight:700;}
+
+/* 一覧 */
+.thumb{flex:0 0 50px;height:66px;border-radius:10px;overflow:hidden;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);
+  display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:19px;color:#8d8578;}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block;}
+.rank{flex:0 0 20px;}
+.hcard{gap:9px;padding:12px 12px;}
+.hsub + .hsub{margin-top:1px;}
+.tag.wine{background:rgba(176,29,58,.22);color:#f0a3b4;border-color:rgba(214,58,94,.5);}
+.tag.sake{background:rgba(63,95,168,.25);color:#b9cdf2;border-color:rgba(96,130,210,.55);}
+.tag.etc{background:rgba(255,255,255,.07);color:#c2c6cc;border-color:rgba(255,255,255,.15);}
+.updbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;padding:9px 12px;border-radius:12px;
+  background:rgba(207,174,116,.16);border:1px solid rgba(207,174,116,.45);font-size:12.5px;color:#f0e2c4;}
+.updbar button{flex:0 0 auto;border-radius:999px;padding:6px 14px;font-size:12px;}
+
+/* 写真の窓口 */
+.frm label.phbox{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:150px;margin:2px 0 0;padding:14px;
+  border:1.5px dashed rgba(207,174,116,.6);border-radius:18px;background:rgba(20,22,28,.62);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  color:#efe6d3;text-align:center;overflow:hidden;cursor:pointer;text-shadow:none;}
+.phbox .ic{font-size:30px;line-height:1.2;}
+.phbox b{font-size:15px;font-family:var(--serif);letter-spacing:.05em;color:#f6f1e7;}
+.phbox small{font-size:11.5px;color:#a9aeb7;}
+.phbox img{max-width:100%;max-height:300px;border-radius:12px;display:block;}
+.frm label.phbox.has{padding:8px;border-style:solid;border-color:rgba(255,255,255,.14);}
+.ph-btns{margin-top:8px;}
+.ph-btns button{padding:11px 4px;font-size:13px;}
+.ph-btns .pri{flex:1.7;}
+.ainote{font-size:11.5px;color:#a9aeb7;margin:6px 2px 0;min-height:16px;}
+.seg{display:flex;gap:8px;}
+.seg button{flex:1;padding:11px 4px;border-radius:12px;background:rgba(20,22,28,.62);border:1px solid rgba(255,255,255,.12);color:#d9d4cb;font-size:14px;font-family:var(--serif);}
+.seg button.on{border-color:var(--gold);color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold);font-weight:700;}
+.byline{font-size:12px;color:#c9c2b5;margin:10px 2px 0;}
+
+/* 追加・編集の背景（種類で切り替え） */
+.sheet-bg .bgl{position:absolute;inset:0;transition:opacity .6s ease;}
+.sheet-bg svg{top:-66px !important;left:50% !important;width:max(100%,430px) !important;height:auto !important;min-height:0 !important;}
+.sheet-bg .b-sake{opacity:0;}
+#edSheet.sake .sheet-bg .b-sake{opacity:1;}
+#edSheet.sake .sheet-bg .b-wine{opacity:0;}
+.sheet-bg:after{background:linear-gradient(180deg,rgba(29,32,38,.1) 0,rgba(29,32,38,.25) 90px,rgba(29,32,38,.9) 250px,#1d2026 330px) !important;}
+
+/* 詳細 */
+.dt-photo{display:block;width:100%;max-height:340px;object-fit:contain;border-radius:16px;background:rgba(0,0,0,.35);margin-bottom:12px;}
+.dt-kv{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.07);font-size:13.5px;}
+.dt-kv span:first-child{flex:0 0 92px;color:#9aa0a9;font-size:12px;padding-top:1px;}
+.dt-kv span:last-child{flex:1;min-width:0;color:#f2ede4;word-break:break-word;}
+.dt-memo{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:14px;padding:13px;color:#d3cdc2;line-height:1.9;font-size:13.5px;white-space:pre-wrap;margin-top:12px;}
+#ovPhoto{z-index:40;align-items:center;justify-content:center;background:rgba(0,0,0,.92);}
+#ovPhoto img{max-width:100%;max-height:100%;display:block;}
+
+/* アイコン選び */
+.icons{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px;}
+.icons button{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:10px 6px;color:#e6e1d8;font-size:12px;}
+.icons button.on{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold);color:var(--gold);}
+.icons img{width:100%;border-radius:18%;display:block;margin-bottom:6px;}
+.frm h3{margin-top:22px;color:#e9e4da;font-family:var(--serif);font-size:15px;letter-spacing:.05em;}
+.ver{font-size:11px;color:#7d838d;text-align:center;margin-top:18px;}
+
+/* 明るい背景（障子など）の上でも文字が読めるように */
+.hero-k{text-shadow:0 1px 6px rgba(0,0,0,.9),0 0 2px rgba(0,0,0,.8);}
+.hero-t{text-shadow:0 2px 14px rgba(0,0,0,.9),0 0 4px rgba(0,0,0,.75);}
+.hero-s{text-shadow:0 1px 8px rgba(0,0,0,.95),0 0 3px rgba(0,0,0,.8);}
+.search{background:rgba(14,12,11,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-color:rgba(255,255,255,.16);}
+.search::placeholder{color:#b9b4aa;}
+header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
+</style>
+</head>
+<body>
+<!-- 背景：ワインバー／日本酒の店（オリジナルのイラスト）。日本酒を選ぶと切り替わる -->
+<div id="scene"><div class="bgl b-wine"><svg viewBox="0 0 390 844" preserveAspectRatio="xMidYMin slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="w_bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#241016"/><stop offset=".3" stop-color="#180b0f"/><stop offset="1" stop-color="#0b0708"/></linearGradient><linearGradient id="w_back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3b266" stop-opacity=".15"/><stop offset=".55" stop-color="#f0a552" stop-opacity=".5"/><stop offset="1" stop-color="#ffd59a" stop-opacity=".95"/></linearGradient><radialGradient id="w_lamp" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffe3ae" stop-opacity=".95"/><stop offset=".25" stop-color="#ffc478" stop-opacity=".45"/><stop offset="1" stop-color="#ffb45e" stop-opacity="0"/></radialGradient><linearGradient id="w_bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a2e2a"/><stop offset=".18" stop-color="#2a1a1b"/><stop offset="1" stop-color="#120b0c"/></linearGradient><linearGradient id="w_wine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c2244a"/><stop offset="1" stop-color="#5d0d1f"/></linearGradient><linearGradient id="w_brass" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8a6a3a"/><stop offset=".5" stop-color="#ecd09a"/><stop offset="1" stop-color="#8a6a3a"/></linearGradient><linearGradient id="w_shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d0a0b" stop-opacity=".12"/><stop offset=".3" stop-color="#0d0a0b" stop-opacity="0"/><stop offset=".4" stop-color="#0d0a0b" stop-opacity=".35"/><stop offset=".52" stop-color="#0d0a0b" stop-opacity=".82"/><stop offset="1" stop-color="#0d0a0b" stop-opacity=".95"/></linearGradient></defs><rect width="390" height="844" fill="url(#w_bg)"/><rect x="0" y="0" width="1" height="330" fill="#000" opacity=".25"/><rect x="39" y="0" width="1" height="330" fill="#000" opacity=".25"/><rect x="78" y="0" width="1" height="330" fill="#000" opacity=".25"/><rect x="117" y="0" width="1" height="330" fill="#000" opacity=".25"/><rect x="156" y="0" width="1" height="330" fill="#000" opacity=".25"/><rect x="195" y="0" width="1" height="330" fill="#000" opacity=".25"/><rect x="234" y="0" width="1" height="330" fill="#000" opacity=".25"/><rect x="273" y="0" width="1" height="330" fill="#000" opacity=".25"/><rect x="312" y="0" width="1" height="330" fill="#000" opacity=".25"/><rect x="351" y="0" width="1" height="330" fill="#000" opacity=".25"/><rect x="390" y="0" width="1" height="330" fill="#000" opacity=".25"/><rect x="22" y="92" width="346" height="186" rx="3" fill="#120a0b"/><rect x="22" y="92" width="346" height="186" rx="3" fill="none" stroke="#5b3a22" stroke-width="3"/><rect x="26" y="96" width="338" height="54" fill="url(#w_back)"/><path d="M28.4 150 L28.4 124.4 Q28.4 119 31.9 117.3 L31.9 108.6 L36.1 108.6 L36.1 117.3 Q39.6 119 39.6 124.4 L39.6 150 Z" fill="#2a1a10"/><rect x="31.9" y="108.6" width="4.2" height="5.4" fill="#8e1d2f"/><rect x="29.4" y="133.7" width="9.1" height="11" rx="0.6" fill="#efe4c8" opacity=".9"/><rect x="29.8" y="124.4" width="1" height="23.6" fill="#fff" opacity=".16"/><path d="M41.7 150 L41.7 125 Q41.7 119.7 45.3 118.1 L45.3 109.7 L49.7 109.7 L49.7 118.1 Q53.2 119.7 53.2 125 L53.2 150 Z" fill="#101820"/><rect x="45.3" y="109.7" width="4.4" height="5.2" fill="#6b1020"/><rect x="42.7" y="134.5" width="9.5" height="8.8" rx="0.6" fill="#efe4c8" opacity=".82"/><rect x="43.1" y="125" width="1" height="23" fill="#fff" opacity=".16"/><path d="M57.5 150 L57.5 124 Q57.5 118.5 60.8 116.8 L60.8 108 L64.9 108 L64.9 116.8 Q68.2 118.5 68.2 124 L68.2 150 Z" fill="#2a1a10"/><rect x="60.8" y="108" width="4.1" height="5.5" fill="#d8c08a"/><rect x="58.5" y="133.3" width="8.7" height="10.3" rx="0.6" fill="#efe4c8" opacity=".82"/><rect x="58.9" y="124" width="1" height="24" fill="#fff" opacity=".16"/><path d="M69.8 150 L69.8 123.6 Q69.8 118 73.6 116.3 L73.6 107.4 L78.2 107.4 L78.2 116.3 Q82 118 82 123.6 L82 150 Z" fill="#1a1416"/><rect x="73.6" y="107.4" width="4.6" height="5.5" fill="#d8c08a"/><rect x="70.8" y="132.5" width="10.2" height="10.5" rx="0.6" fill="#efe4c8" opacity=".9"/><rect x="71.2" y="123.6" width="1" height="24.4" fill="#fff" opacity=".16"/><path d="M84.8 150 L84.8 121.6 Q84.8 115.7 88.4 113.9 L88.4 104.2 L92.9 104.2 L92.9 113.9 Q96.5 115.7 96.5 121.6 L96.5 150 Z" fill="#24130f"/><rect x="88.4" y="104.2" width="4.4" height="5.9" fill="#8e1d2f"/><rect x="85.8" y="130.7" width="9.7" height="11.8" rx="0.6" fill="#f0e8d8" opacity=".9"/><rect x="86.2" y="121.6" width="1" height="26.4" fill="#fff" opacity=".16"/><path d="M99 150 L99 122.8 Q99 117.1 102.7 115.4 L102.7 106.2 L107.2 106.2 L107.2 115.4 Q110.9 117.1 110.9 122.8 L110.9 150 Z" fill="#24130f"/><rect x="102.7" y="106.2" width="4.5" height="5.7" fill="#6b1020"/><rect x="100" y="131.5" width="9.9" height="12" rx="0.6" fill="#f0e8d8" opacity=".82"/><rect x="100.4" y="122.8" width="1" height="25.2" fill="#fff" opacity=".16"/><path d="M114.6 150 L114.6 123.8 Q114.6 118.4 118.3 116.7 L118.3 107.8 L122.8 107.8 L122.8 116.7 Q126.5 118.4 126.5 123.8 L126.5 150 Z" fill="#1c2a1c"/><rect x="118.3" y="107.8" width="4.5" height="5.5" fill="#1c1c20"/><rect x="115.6" y="133.7" width="9.9" height="10.1" rx="0.6" fill="#f0e8d8" opacity=".7"/><rect x="116" y="123.8" width="1" height="24.2" fill="#fff" opacity=".16"/><path d="M129 150 L129 124.5 Q129 119.2 132.9 117.6 L132.9 108.9 L137.6 108.9 L137.6 117.6 Q141.5 119.2 141.5 124.5 L141.5 150 Z" fill="#101820"/><rect x="132.9" y="108.9" width="4.7" height="5.3" fill="#c9a46a"/><rect x="130" y="134.8" width="10.5" height="8.7" rx="0.6" fill="#f6f1e4" opacity=".82"/><rect x="130.4" y="124.5" width="1" height="23.5" fill="#fff" opacity=".16"/><path d="M146.5 150 L146.5 122.1 Q146.5 116.2 149.8 114.4 L149.8 105 L153.9 105 L153.9 114.4 Q157.2 116.2 157.2 122.1 L157.2 150 Z" fill="#24130f"/><rect x="149.8" y="105" width="4" height="5.9" fill="#1c1c20"/><rect x="147.5" y="131.4" width="8.7" height="11.1" rx="0.6" fill="#f6f1e4" opacity=".7"/><rect x="147.9" y="122.1" width="1" height="25.9" fill="#fff" opacity=".16"/><path d="M159.5 150 L159.5 123.7 Q159.5 118.2 162.8 116.5 L162.8 107.6 L166.9 107.6 L166.9 116.5 Q170.2 118.2 170.2 123.7 L170.2 150 Z" fill="#2a1a10"/><rect x="162.8" y="107.6" width="4.1" height="5.5" fill="#2d3a2a"/><rect x="160.5" y="133.8" width="8.7" height="8.7" rx="0.6" fill="#efe4c8" opacity=".9"/><rect x="160.9" y="123.7" width="1" height="24.3" fill="#fff" opacity=".16"/><path d="M172.9 150 L172.9 122.7 Q172.9 117 176.6 115.2 L176.6 106 L181.1 106 L181.1 115.2 Q184.8 117 184.8 122.7 L184.8 150 Z" fill="#2a1a10"/><rect x="176.6" y="106" width="4.5" height="5.7" fill="#6b1020"/><rect x="173.9" y="134.2" width="9.9" height="8.9" rx="0.6" fill="#f6f1e4" opacity=".82"/><rect x="174.3" y="122.7" width="1" height="25.3" fill="#fff" opacity=".16"/><path d="M188.4 150 L188.4 124 Q188.4 118.5 192 116.8 L192 108 L196.3 108 L196.3 116.8 Q199.9 118.5 199.9 124 L199.9 150 Z" fill="#24130f"/><rect x="192" y="108" width="4.4" height="5.5" fill="#c9a46a"/><rect x="189.4" y="132.2" width="9.5" height="9.7" rx="0.6" fill="#e3cf9a" opacity=".7"/><rect x="189.8" y="124" width="1" height="24" fill="#fff" opacity=".16"/><path d="M202.3 150 L202.3 122.1 Q202.3 116.3 205.8 114.5 L205.8 105.1 L210.2 105.1 L210.2 114.5 Q213.7 116.3 213.7 122.1 L213.7 150 Z" fill="#1a1416"/><rect x="205.8" y="105.1" width="4.3" height="5.8" fill="#6b1020"/><rect x="203.3" y="133.1" width="9.4" height="10" rx="0.6" fill="#f0e8d8" opacity=".7"/><rect x="203.7" y="122.1" width="1" height="25.9" fill="#fff" opacity=".16"/><path d="M217.3 150 L217.3 123.9 Q217.3 118.4 220.8 116.8 L220.8 107.9 L225.1 107.9 L225.1 116.8 Q228.6 118.4 228.6 123.9 L228.6 150 Z" fill="#16241a"/><rect x="220.8" y="107.9" width="4.3" height="5.5" fill="#c9a46a"/><rect x="218.3" y="135" width="9.3" height="9.2" rx="0.6" fill="#e3cf9a" opacity=".7"/><rect x="218.7" y="123.9" width="1" height="24.1" fill="#fff" opacity=".16"/><path d="M232.7 150 L232.7 123.6 Q232.7 118.1 236 116.4 L236 107.5 L240.2 107.5 L240.2 116.4 Q243.5 118.1 243.5 123.6 L243.5 150 Z" fill="#1a1416"/><rect x="236" y="107.5" width="4.1" height="5.5" fill="#6b1020"/><rect x="233.7" y="133.2" width="8.9" height="9.8" rx="0.6" fill="#f0e8d8" opacity=".82"/><rect x="234.1" y="123.6" width="1" height="24.4" fill="#fff" opacity=".16"/><path d="M246.8 150 L246.8 121.8 Q246.8 115.8 250.3 114 L250.3 104.4 L254.7 104.4 L254.7 114 Q258.3 115.8 258.3 121.8 L258.3 150 Z" fill="#2a1a10"/><rect x="250.3" y="104.4" width="4.4" height="5.9" fill="#2d3a2a"/><rect x="247.8" y="130.6" width="9.5" height="10.8" rx="0.6" fill="#efe4c8" opacity=".9"/><rect x="248.2" y="121.8" width="1" height="26.2" fill="#fff" opacity=".16"/><path d="M262.2 150 L262.2 123 Q262.2 117.3 265.7 115.6 L265.7 106.4 L270 106.4 L270 115.6 Q273.5 117.3 273.5 123 L273.5 150 Z" fill="#16241a"/><rect x="265.7" y="106.4" width="4.3" height="5.7" fill="#6b1020"/><rect x="263.2" y="135.6" width="9.3" height="8.9" rx="0.6" fill="#d9b98a" opacity=".82"/><rect x="263.6" y="123" width="1" height="25" fill="#fff" opacity=".16"/><path d="M276.9 150 L276.9 121.8 Q276.9 115.9 280.2 114.1 L280.2 104.6 L284.3 104.6 L284.3 114.1 Q287.6 115.9 287.6 121.8 L287.6 150 Z" fill="#16241a"/><rect x="280.2" y="104.6" width="4.1" height="5.9" fill="#8e1d2f"/><rect x="277.9" y="134.6" width="8.7" height="9.6" rx="0.6" fill="#f0e8d8" opacity=".7"/><rect x="278.3" y="121.8" width="1" height="26.2" fill="#fff" opacity=".16"/><path d="M291.1 150 L291.1 124 Q291.1 118.6 294.4 116.9 L294.4 108.1 L298.4 108.1 L298.4 116.9 Q301.7 118.6 301.7 124 L301.7 150 Z" fill="#101820"/><rect x="294.4" y="108.1" width="4" height="5.4" fill="#c9a46a"/><rect x="292.1" y="131.4" width="8.6" height="11.6" rx="0.6" fill="#f6f1e4" opacity=".7"/><rect x="292.5" y="124" width="1" height="24" fill="#fff" opacity=".16"/><path d="M303.4 150 L303.4 119.7 Q303.4 113.3 307.1 111.3 L307.1 101.1 L311.8 101.1 L311.8 111.3 Q315.6 113.3 315.6 119.7 L315.6 150 Z" fill="#101820"/><rect x="307.1" y="101.1" width="4.6" height="6.4" fill="#6b1020"/><rect x="304.4" y="132.6" width="10.2" height="11" rx="0.6" fill="#d9b98a" opacity=".9"/><rect x="304.8" y="119.7" width="1" height="28.3" fill="#fff" opacity=".16"/><path d="M319 150 L319 120.6 Q319 114.4 322.4 112.5 L322.4 102.5 L326.6 102.5 L326.6 112.5 Q330.1 114.4 330.1 120.6 L330.1 150 Z" fill="#1a1416"/><rect x="322.4" y="102.5" width="4.2" height="6.2" fill="#d8c08a"/><rect x="320" y="130.4" width="9" height="10.3" rx="0.6" fill="#efe4c8" opacity=".7"/><rect x="320.4" y="120.6" width="1" height="27.4" fill="#fff" opacity=".16"/><path d="M332.3 150 L332.3 125 Q332.3 119.8 335.9 118.2 L335.9 109.8 L340.3 109.8 L340.3 118.2 Q343.9 119.8 343.9 125 L343.9 150 Z" fill="#1c2a1c"/><rect x="335.9" y="109.8" width="4.4" height="5.2" fill="#1c1c20"/><rect x="333.3" y="134" width="9.6" height="10.3" rx="0.6" fill="#efe4c8" opacity=".7"/><rect x="333.7" y="125" width="1" height="23" fill="#fff" opacity=".16"/><path d="M348.1 150 L348.1 124 Q348.1 118.5 351.5 116.8 L351.5 108 L355.8 108 L355.8 116.8 Q359.3 118.5 359.3 124 L359.3 150 Z" fill="#1c2a1c"/><rect x="351.5" y="108" width="4.3" height="5.5" fill="#d8c08a"/><rect x="349.1" y="132.4" width="9.2" height="10.5" rx="0.6" fill="#f6f1e4" opacity=".82"/><rect x="349.5" y="124" width="1" height="24" fill="#fff" opacity=".16"/><rect x="24" y="150" width="342" height="5" fill="#3a2317"/><rect x="24" y="150" width="342" height="1.2" fill="#d9a766" opacity=".7"/><rect x="26" y="156" width="338" height="54" fill="url(#w_back)"/><path d="M27.9 210 L27.9 181.1 Q27.9 175 31.7 173.1 L31.7 163.3 L36.3 163.3 L36.3 173.1 Q40.1 175 40.1 181.1 L40.1 210 Z" fill="#1a1416"/><rect x="31.7" y="163.3" width="4.6" height="6.1" fill="#c9a46a"/><rect x="28.9" y="190.5" width="10.1" height="11.2" rx="0.6" fill="#f0e8d8" opacity=".82"/><rect x="29.3" y="181.1" width="1" height="26.9" fill="#fff" opacity=".16"/><path d="M44.2 210 L44.2 184.1 Q44.2 178.7 47.7 177 L47.7 168.3 L52.1 168.3 L52.1 177 Q55.6 178.7 55.6 184.1 L55.6 210 Z" fill="#1c2a1c"/><rect x="47.7" y="168.3" width="4.3" height="5.4" fill="#1c1c20"/><rect x="45.2" y="191.5" width="9.4" height="11" rx="0.6" fill="#d9b98a" opacity=".7"/><rect x="45.6" y="184.1" width="1" height="23.9" fill="#fff" opacity=".16"/><path d="M59.9 210 L59.9 184 Q59.9 178.5 63.3 176.8 L63.3 168 L67.6 168 L67.6 176.8 Q71.1 178.5 71.1 184 L71.1 210 Z" fill="#1a1416"/><rect x="63.3" y="168" width="4.3" height="5.5" fill="#6b1020"/><rect x="60.9" y="193.8" width="9.2" height="9.5" rx="0.6" fill="#e3cf9a" opacity=".9"/><rect x="61.3" y="184" width="1" height="24" fill="#fff" opacity=".16"/><path d="M74.9 210 L74.9 181.6 Q74.9 175.6 78.4 173.8 L78.4 164.1 L82.8 164.1 L82.8 173.8 Q86.3 175.6 86.3 181.6 L86.3 210 Z" fill="#2a1a10"/><rect x="78.4" y="164.1" width="4.4" height="6" fill="#8e1d2f"/><rect x="75.9" y="189.1" width="9.5" height="12.5" rx="0.6" fill="#efe4c8" opacity=".82"/><rect x="76.3" y="181.6" width="1" height="26.4" fill="#fff" opacity=".16"/><path d="M89.8 210 L89.8 180.8 Q89.8 174.7 93.1 172.8 L93.1 162.9 L97.3 162.9 L97.3 172.8 Q100.6 174.7 100.6 180.8 L100.6 210 Z" fill="#24130f"/><rect x="93.1" y="162.9" width="4.1" height="6.1" fill="#8e1d2f"/><rect x="90.8" y="190.4" width="8.9" height="11.2" rx="0.6" fill="#d9b98a" opacity=".82"/><rect x="91.2" y="180.8" width="1" height="27.2" fill="#fff" opacity=".16"/><path d="M104.3 210 L104.3 184.5 Q104.3 179.1 107.6 177.5 L107.6 168.9 L111.8 168.9 L111.8 177.5 Q115.1 179.1 115.1 184.5 L115.1 210 Z" fill="#1a1416"/><rect x="107.6" y="168.9" width="4.1" height="5.3" fill="#d8c08a"/><rect x="105.3" y="193.7" width="8.8" height="10.9" rx="0.6" fill="#d9b98a" opacity=".9"/><rect x="105.7" y="184.5" width="1" height="23.5" fill="#fff" opacity=".16"/><path d="M118.8 210 L118.8 183.2 Q118.8 177.6 122.5 175.9 L122.5 166.8 L126.9 166.8 L126.9 175.9 Q130.6 177.6 130.6 183.2 L130.6 210 Z" fill="#1c2a1c"/><rect x="122.5" y="166.8" width="4.5" height="5.6" fill="#d8c08a"/><rect x="119.8" y="193.4" width="9.8" height="8.7" rx="0.6" fill="#e3cf9a" opacity=".9"/><rect x="120.2" y="183.2" width="1" height="24.8" fill="#fff" opacity=".16"/><path d="M134.2 210 L134.2 180 Q134.2 173.7 137.8 171.8 L137.8 161.6 L142.2 161.6 L142.2 171.8 Q145.8 173.7 145.8 180 L145.8 210 Z" fill="#101820"/><rect x="137.8" y="161.6" width="4.4" height="6.3" fill="#c9a46a"/><rect x="135.2" y="193.6" width="9.6" height="9.8" rx="0.6" fill="#e3cf9a" opacity=".9"/><rect x="135.6" y="180" width="1" height="28" fill="#fff" opacity=".16"/><path d="M148.4 210 L148.4 183.8 Q148.4 178.2 152 176.6 L152 167.7 L156.5 167.7 L156.5 176.6 Q160.1 178.2 160.1 183.8 L160.1 210 Z" fill="#101820"/><rect x="152" y="167.7" width="4.4" height="5.5" fill="#c9a46a"/><rect x="149.4" y="192.2" width="9.7" height="11.5" rx="0.6" fill="#efe4c8" opacity=".7"/><rect x="149.8" y="183.8" width="1" height="24.2" fill="#fff" opacity=".16"/><path d="M163.4 210 L163.4 182.3 Q163.4 176.5 167.1 174.7 L167.1 165.3 L171.8 165.3 L171.8 174.7 Q175.5 176.5 175.5 182.3 L175.5 210 Z" fill="#1c2a1c"/><rect x="167.1" y="165.3" width="4.6" height="5.8" fill="#c9a46a"/><rect x="164.4" y="193.3" width="10.1" height="9.5" rx="0.6" fill="#f0e8d8" opacity=".7"/><rect x="164.8" y="182.3" width="1" height="25.7" fill="#fff" opacity=".16"/><path d="M179.5 210 L179.5 180.9 Q179.5 174.8 183.1 172.9 L183.1 163 L187.6 163 L187.6 172.9 Q191.2 174.8 191.2 180.9 L191.2 210 Z" fill="#1a1416"/><rect x="183.1" y="163" width="4.5" height="6.1" fill="#c9a46a"/><rect x="180.5" y="190.5" width="9.7" height="11.2" rx="0.6" fill="#e3cf9a" opacity=".9"/><rect x="180.9" y="180.9" width="1" height="27.1" fill="#fff" opacity=".16"/><path d="M193.4 210 L193.4 182.2 Q193.4 176.4 197.1 174.6 L197.1 165.2 L201.6 165.2 L201.6 174.6 Q205.3 176.4 205.3 182.2 L205.3 210 Z" fill="#101820"/><rect x="197.1" y="165.2" width="4.5" height="5.8" fill="#8e1d2f"/><rect x="194.4" y="194.8" width="9.9" height="9.2" rx="0.6" fill="#f0e8d8" opacity=".82"/><rect x="194.8" y="182.2" width="1" height="25.8" fill="#fff" opacity=".16"/><path d="M209.2 210 L209.2 182.1 Q209.2 176.2 212.8 174.4 L212.8 164.9 L217.2 164.9 L217.2 174.4 Q220.7 176.2 220.7 182.1 L220.7 210 Z" fill="#16241a"/><rect x="212.8" y="164.9" width="4.4" height="5.9" fill="#6b1020"/><rect x="210.2" y="191.6" width="9.5" height="11.2" rx="0.6" fill="#f6f1e4" opacity=".9"/><rect x="210.6" y="182.1" width="1" height="25.9" fill="#fff" opacity=".16"/><path d="M223.6 210 L223.6 182.4 Q223.6 176.6 227 174.8 L227 165.4 L231.2 165.4 L231.2 174.8 Q234.6 176.6 234.6 182.4 L234.6 210 Z" fill="#101820"/><rect x="227" y="165.4" width="4.2" height="5.8" fill="#d8c08a"/><rect x="224.6" y="190.1" width="9.1" height="11.4" rx="0.6" fill="#e3cf9a" opacity=".7"/><rect x="225" y="182.4" width="1" height="25.6" fill="#fff" opacity=".16"/><path d="M238.1 210 L238.1 184.1 Q238.1 178.6 241.9 177 L241.9 168.2 L246.5 168.2 L246.5 177 Q250.3 178.6 250.3 184.1 L250.3 210 Z" fill="#101820"/><rect x="241.9" y="168.2" width="4.7" height="5.4" fill="#c9a46a"/><rect x="239.1" y="194.7" width="10.3" height="8.8" rx="0.6" fill="#d9b98a" opacity=".82"/><rect x="239.5" y="184.1" width="1" height="23.9" fill="#fff" opacity=".16"/><path d="M254.3 210 L254.3 184 Q254.3 178.6 257.9 176.9 L257.9 168.1 L262.2 168.1 L262.2 176.9 Q265.7 178.6 265.7 184 L265.7 210 Z" fill="#24130f"/><rect x="257.9" y="168.1" width="4.3" height="5.4" fill="#8e1d2f"/><rect x="255.3" y="191.3" width="9.4" height="11.5" rx="0.6" fill="#e3cf9a" opacity=".7"/><rect x="255.7" y="184" width="1" height="24" fill="#fff" opacity=".16"/><path d="M267.7 210 L267.7 179.8 Q267.7 173.5 271.5 171.5 L271.5 161.3 L276.2 161.3 L276.2 171.5 Q280 173.5 280 179.8 L280 210 Z" fill="#1a1416"/><rect x="271.5" y="161.3" width="4.7" height="6.3" fill="#2d3a2a"/><rect x="268.7" y="191" width="10.3" height="11.3" rx="0.6" fill="#efe4c8" opacity=".9"/><rect x="269.1" y="179.8" width="1" height="28.2" fill="#fff" opacity=".16"/><path d="M284.6 210 L284.6 182.8 Q284.6 177.1 287.9 175.3 L287.9 166.1 L292.1 166.1 L292.1 175.3 Q295.4 177.1 295.4 182.8 L295.4 210 Z" fill="#1c2a1c"/><rect x="287.9" y="166.1" width="4.1" height="5.7" fill="#6b1020"/><rect x="285.6" y="193.2" width="8.8" height="10.3" rx="0.6" fill="#f6f1e4" opacity=".82"/><rect x="286" y="182.8" width="1" height="25.2" fill="#fff" opacity=".16"/><path d="M299.2 210 L299.2 182.1 Q299.2 176.3 302.5 174.5 L302.5 165 L306.5 165 L306.5 174.5 Q309.7 176.3 309.7 182.1 L309.7 210 Z" fill="#101820"/><rect x="302.5" y="165" width="4" height="5.8" fill="#2d3a2a"/><rect x="300.2" y="192.4" width="8.5" height="10.4" rx="0.6" fill="#efe4c8" opacity=".7"/><rect x="300.6" y="182.1" width="1" height="25.9" fill="#fff" opacity=".16"/><path d="M312.9 210 L312.9 179.7 Q312.9 173.4 316.2 171.4 L316.2 161.1 L320.2 161.1 L320.2 171.4 Q323.5 173.4 323.5 179.7 L323.5 210 Z" fill="#1a1416"/><rect x="316.2" y="161.1" width="4" height="6.4" fill="#8e1d2f"/><rect x="313.9" y="193.2" width="8.6" height="10.8" rx="0.6" fill="#efe4c8" opacity=".82"/><rect x="314.3" y="179.7" width="1" height="28.3" fill="#fff" opacity=".16"/><path d="M326.2 210 L326.2 182.8 Q326.2 177.1 329.6 175.4 L329.6 166.2 L333.6 166.2 L333.6 175.4 Q337 177.1 337 182.8 L337 210 Z" fill="#2a1a10"/><rect x="329.6" y="166.2" width="4.1" height="5.7" fill="#1c1c20"/><rect x="327.2" y="192.2" width="8.8" height="9.3" rx="0.6" fill="#d9b98a" opacity=".9"/><rect x="327.6" y="182.8" width="1" height="25.2" fill="#fff" opacity=".16"/><path d="M340 210 L340 183.6 Q340 178.1 343.4 176.4 L343.4 167.5 L347.7 167.5 L347.7 176.4 Q351.1 178.1 351.1 183.6 L351.1 210 Z" fill="#2a1a10"/><rect x="343.4" y="167.5" width="4.2" height="5.5" fill="#c9a46a"/><rect x="341" y="192.4" width="9.2" height="11.5" rx="0.6" fill="#d9b98a" opacity=".82"/><rect x="341.4" y="183.6" width="1" height="24.4" fill="#fff" opacity=".16"/><rect x="24" y="210" width="342" height="5" fill="#3a2317"/><rect x="24" y="210" width="342" height="1.2" fill="#d9a766" opacity=".7"/><rect x="26" y="216" width="338" height="54" fill="url(#w_back)"/><path d="M27.9 270 L27.9 244.7 Q27.9 239.4 31.7 237.8 L31.7 229.2 L36.3 229.2 L36.3 237.8 Q40.1 239.4 40.1 244.7 L40.1 270 Z" fill="#1a1416"/><rect x="31.7" y="229.2" width="4.6" height="5.3" fill="#8e1d2f"/><rect x="28.9" y="252.7" width="10.1" height="11" rx="0.6" fill="#f6f1e4" opacity=".7"/><rect x="29.3" y="244.7" width="1" height="23.3" fill="#fff" opacity=".16"/><path d="M44.6 270 L44.6 240.1 Q44.6 233.8 48.1 231.9 L48.1 221.8 L52.4 221.8 L52.4 231.9 Q56 233.8 56 240.1 L56 270 Z" fill="#1c2a1c"/><rect x="48.1" y="221.8" width="4.3" height="6.3" fill="#c9a46a"/><rect x="45.6" y="251.6" width="9.3" height="11.7" rx="0.6" fill="#efe4c8" opacity=".82"/><rect x="46" y="240.1" width="1" height="27.9" fill="#fff" opacity=".16"/><path d="M60.3 270 L60.3 244.2 Q60.3 238.8 63.7 237.1 L63.7 228.4 L67.9 228.4 L67.9 237.1 Q71.3 238.8 71.3 244.2 L71.3 270 Z" fill="#24130f"/><rect x="63.7" y="228.4" width="4.2" height="5.4" fill="#2d3a2a"/><rect x="61.3" y="254.2" width="9" height="10.1" rx="0.6" fill="#f6f1e4" opacity=".7"/><rect x="61.7" y="244.2" width="1" height="23.8" fill="#fff" opacity=".16"/><path d="M74.6 270 L74.6 243.3 Q74.6 237.7 77.9 235.9 L77.9 226.9 L82.1 226.9 L82.1 235.9 Q85.4 237.7 85.4 243.3 L85.4 270 Z" fill="#16241a"/><rect x="77.9" y="226.9" width="4.1" height="5.6" fill="#1c1c20"/><rect x="75.6" y="253.6" width="8.9" height="8.7" rx="0.6" fill="#efe4c8" opacity=".9"/><rect x="76" y="243.3" width="1" height="24.7" fill="#fff" opacity=".16"/><path d="M89.2 270 L89.2 243.8 Q89.2 238.3 92.8 236.7 L92.8 227.8 L97.2 227.8 L97.2 236.7 Q100.8 238.3 100.8 243.8 L100.8 270 Z" fill="#101820"/><rect x="92.8" y="227.8" width="4.4" height="5.5" fill="#8e1d2f"/><rect x="90.2" y="252.4" width="9.5" height="10.7" rx="0.6" fill="#d9b98a" opacity=".7"/><rect x="90.6" y="243.8" width="1" height="24.2" fill="#fff" opacity=".16"/><path d="M105.1 270 L105.1 244 Q105.1 238.5 108.6 236.9 L108.6 228.1 L112.8 228.1 L112.8 236.9 Q116.2 238.5 116.2 244 L116.2 270 Z" fill="#1a1416"/><rect x="108.6" y="228.1" width="4.2" height="5.5" fill="#1c1c20"/><rect x="106.1" y="251.4" width="9.1" height="11.2" rx="0.6" fill="#e3cf9a" opacity=".9"/><rect x="106.5" y="244" width="1" height="24" fill="#fff" opacity=".16"/><path d="M118 270 L118 239.7 Q118 233.4 121.9 231.4 L121.9 221.2 L126.6 221.2 L126.6 231.4 Q130.5 233.4 130.5 239.7 L130.5 270 Z" fill="#1a1416"/><rect x="121.9" y="221.2" width="4.7" height="6.3" fill="#8e1d2f"/><rect x="119" y="248.5" width="10.5" height="12.2" rx="0.6" fill="#efe4c8" opacity=".7"/><rect x="119.4" y="239.7" width="1" height="28.3" fill="#fff" opacity=".16"/><path d="M133.9 270 L133.9 240.5 Q133.9 234.3 137.2 232.4 L137.2 222.4 L141.3 222.4 L141.3 232.4 Q144.6 234.3 144.6 240.5 L144.6 270 Z" fill="#1c2a1c"/><rect x="137.2" y="222.4" width="4.1" height="6.2" fill="#2d3a2a"/><rect x="134.9" y="249.9" width="8.7" height="11.8" rx="0.6" fill="#f6f1e4" opacity=".82"/><rect x="135.3" y="240.5" width="1" height="27.5" fill="#fff" opacity=".16"/><path d="M147.7 270 L147.7 242.7 Q147.7 237 151 235.2 L151 226 L155.1 226 L155.1 235.2 Q158.5 237 158.5 242.7 L158.5 270 Z" fill="#24130f"/><rect x="151" y="226" width="4.1" height="5.7" fill="#1c1c20"/><rect x="148.7" y="250.6" width="8.8" height="12.2" rx="0.6" fill="#f6f1e4" opacity=".82"/><rect x="149.1" y="242.7" width="1" height="25.3" fill="#fff" opacity=".16"/><path d="M160 270 L160 244 Q160 238.5 163.8 236.9 L163.8 228 L168.5 228 L168.5 236.9 Q172.3 238.5 172.3 244 L172.3 270 Z" fill="#1a1416"/><rect x="163.8" y="228" width="4.7" height="5.5" fill="#8e1d2f"/><rect x="161" y="253.7" width="10.3" height="9.7" rx="0.6" fill="#f6f1e4" opacity=".9"/><rect x="161.4" y="244" width="1" height="24" fill="#fff" opacity=".16"/><path d="M176.4 270 L176.4 240.9 Q176.4 234.8 179.8 232.9 L179.8 223 L184 223 L184 232.9 Q187.4 234.8 187.4 240.9 L187.4 270 Z" fill="#16241a"/><rect x="179.8" y="223" width="4.2" height="6.1" fill="#1c1c20"/><rect x="177.4" y="252.2" width="9" height="9.9" rx="0.6" fill="#efe4c8" opacity=".7"/><rect x="177.8" y="240.9" width="1" height="27.1" fill="#fff" opacity=".16"/><path d="M189.6 270 L189.6 243.9 Q189.6 238.4 193.1 236.7 L193.1 227.9 L197.3 227.9 L197.3 236.7 Q200.7 238.4 200.7 243.9 L200.7 270 Z" fill="#1c2a1c"/><rect x="193.1" y="227.9" width="4.2" height="5.5" fill="#d8c08a"/><rect x="190.6" y="251.9" width="9.1" height="10.6" rx="0.6" fill="#e3cf9a" opacity=".9"/><rect x="191" y="243.9" width="1" height="24.1" fill="#fff" opacity=".16"/><path d="M203.7 270 L203.7 239.7 Q203.7 233.4 207.1 231.4 L207.1 221.1 L211.4 221.1 L211.4 231.4 Q214.8 233.4 214.8 239.7 L214.8 270 Z" fill="#1a1416"/><rect x="207.1" y="221.1" width="4.2" height="6.4" fill="#1c1c20"/><rect x="204.7" y="251.7" width="9.2" height="12.3" rx="0.6" fill="#f0e8d8" opacity=".9"/><rect x="205.1" y="239.7" width="1" height="28.3" fill="#fff" opacity=".16"/><path d="M218.5 270 L218.5 241.1 Q218.5 235 222.2 233.2 L222.2 223.4 L226.6 223.4 L226.6 233.2 Q230.3 235 230.3 241.1 L230.3 270 Z" fill="#1c2a1c"/><rect x="222.2" y="223.4" width="4.5" height="6.1" fill="#c9a46a"/><rect x="219.5" y="250.2" width="9.8" height="12.1" rx="0.6" fill="#f0e8d8" opacity=".82"/><rect x="219.9" y="241.1" width="1" height="26.9" fill="#fff" opacity=".16"/><path d="M234.2 270 L234.2 240.2 Q234.2 234 237.8 232.1 L237.8 222 L242.2 222 L242.2 232.1 Q245.8 234 245.8 240.2 L245.8 270 Z" fill="#2a1a10"/><rect x="237.8" y="222" width="4.4" height="6.2" fill="#2d3a2a"/><rect x="235.2" y="254.1" width="9.7" height="9.9" rx="0.6" fill="#e3cf9a" opacity=".9"/><rect x="235.6" y="240.2" width="1" height="27.8" fill="#fff" opacity=".16"/><path d="M249.2 270 L249.2 240.5 Q249.2 234.4 252.5 232.5 L252.5 222.5 L256.6 222.5 L256.6 232.5 Q259.9 234.4 259.9 240.5 L259.9 270 Z" fill="#1c2a1c"/><rect x="252.5" y="222.5" width="4.1" height="6.2" fill="#8e1d2f"/><rect x="250.2" y="249.8" width="8.7" height="11.9" rx="0.6" fill="#efe4c8" opacity=".7"/><rect x="250.6" y="240.5" width="1" height="27.5" fill="#fff" opacity=".16"/><path d="M262.3 270 L262.3 244.8 Q262.3 239.5 265.9 237.9 L265.9 229.4 L270.2 229.4 L270.2 237.9 Q273.7 239.5 273.7 244.8 L273.7 270 Z" fill="#1c2a1c"/><rect x="265.9" y="229.4" width="4.3" height="5.3" fill="#d8c08a"/><rect x="263.3" y="254.6" width="9.4" height="10.3" rx="0.6" fill="#efe4c8" opacity=".9"/><rect x="263.7" y="244.8" width="1" height="23.2" fill="#fff" opacity=".16"/><path d="M276.5 270 L276.5 240.5 Q276.5 234.3 280.3 232.4 L280.3 222.4 L284.9 222.4 L284.9 232.4 Q288.6 234.3 288.6 240.5 L288.6 270 Z" fill="#1a1416"/><rect x="280.3" y="222.4" width="4.6" height="6.2" fill="#2d3a2a"/><rect x="277.5" y="251.4" width="10.1" height="10.4" rx="0.6" fill="#e3cf9a" opacity=".7"/><rect x="277.9" y="240.5" width="1" height="27.5" fill="#fff" opacity=".16"/><path d="M292.3 270 L292.3 242.5 Q292.3 236.8 295.7 235 L295.7 225.7 L300 225.7 L300 235 Q303.5 236.8 303.5 242.5 L303.5 270 Z" fill="#2a1a10"/><rect x="295.7" y="225.7" width="4.3" height="5.8" fill="#1c1c20"/><rect x="293.3" y="251.4" width="9.3" height="11" rx="0.6" fill="#efe4c8" opacity=".82"/><rect x="293.7" y="242.5" width="1" height="25.5" fill="#fff" opacity=".16"/><path d="M307 270 L307 241.6 Q307 235.6 310.4 233.8 L310.4 224.1 L314.7 224.1 L314.7 233.8 Q318.1 235.6 318.1 241.6 L318.1 270 Z" fill="#2a1a10"/><rect x="310.4" y="224.1" width="4.2" height="6" fill="#1c1c20"/><rect x="308" y="253.2" width="9.2" height="11.3" rx="0.6" fill="#f0e8d8" opacity=".82"/><rect x="308.4" y="241.6" width="1" height="26.4" fill="#fff" opacity=".16"/><path d="M320.7 270 L320.7 244.6 Q320.7 239.3 324.5 237.7 L324.5 229.1 L329.3 229.1 L329.3 237.7 Q333.1 239.3 333.1 244.6 L333.1 270 Z" fill="#1a1416"/><rect x="324.5" y="229.1" width="4.7" height="5.3" fill="#2d3a2a"/><rect x="321.7" y="254.3" width="10.4" height="9.1" rx="0.6" fill="#d9b98a" opacity=".7"/><rect x="322.1" y="244.6" width="1" height="23.4" fill="#fff" opacity=".16"/><path d="M336.4 270 L336.4 239.7 Q336.4 233.3 340.2 231.3 L340.2 221.1 L344.8 221.1 L344.8 231.3 Q348.5 233.3 348.5 239.7 L348.5 270 Z" fill="#1c2a1c"/><rect x="340.2" y="221.1" width="4.6" height="6.4" fill="#c9a46a"/><rect x="337.4" y="246.8" width="10" height="13.6" rx="0.6" fill="#f6f1e4" opacity=".82"/><rect x="337.8" y="239.7" width="1" height="28.3" fill="#fff" opacity=".16"/><path d="M352 270 L352 242.4 Q352 236.6 355.3 234.8 L355.3 225.4 L359.3 225.4 L359.3 234.8 Q362.6 236.6 362.6 242.4 L362.6 270 Z" fill="#101820"/><rect x="355.3" y="225.4" width="4" height="5.8" fill="#1c1c20"/><rect x="353" y="251.6" width="8.7" height="9.7" rx="0.6" fill="#d9b98a" opacity=".82"/><rect x="353.4" y="242.4" width="1" height="25.6" fill="#fff" opacity=".16"/><rect x="24" y="270" width="342" height="5" fill="#3a2317"/><rect x="24" y="270" width="342" height="1.2" fill="#d9a766" opacity=".7"/><rect x="77.5" y="0" width="1" height="46" fill="#caa56a" opacity=".7"/><path d="M65 64 Q66 46 78 45 Q90 46 91 64 Z" fill="url(#w_brass)"/><ellipse cx="78" cy="64" rx="13" ry="2.4" fill="#fff3d0"/><circle cx="78" cy="70" r="62" fill="url(#w_lamp)"/><rect x="194.5" y="0" width="1" height="46" fill="#caa56a" opacity=".7"/><path d="M182 64 Q183 46 195 45 Q207 46 208 64 Z" fill="url(#w_brass)"/><ellipse cx="195" cy="64" rx="13" ry="2.4" fill="#fff3d0"/><circle cx="195" cy="70" r="62" fill="url(#w_lamp)"/><rect x="311.5" y="0" width="1" height="46" fill="#caa56a" opacity=".7"/><path d="M299 64 Q300 46 312 45 Q324 46 325 64 Z" fill="url(#w_brass)"/><ellipse cx="312" cy="64" rx="13" ry="2.4" fill="#fff3d0"/><circle cx="312" cy="70" r="62" fill="url(#w_lamp)"/><circle cx="43.4" cy="190.4" r="5.1" fill="#ffcf8a" opacity="0.1"/><circle cx="233.2" cy="163.1" r="5.2" fill="#ffcf8a" opacity="0.1"/><circle cx="145.1" cy="131.5" r="10" fill="#ffcf8a" opacity="0.1"/><circle cx="68.9" cy="238.2" r="8.5" fill="#ffcf8a" opacity="0.1"/><circle cx="279.1" cy="112.2" r="6" fill="#ffcf8a" opacity="0.1"/><circle cx="132.6" cy="90.6" r="5.7" fill="#ffcf8a" opacity="0.1"/><circle cx="357.8" cy="60.2" r="3.1" fill="#ffcf8a" opacity="0.1"/><circle cx="103.7" cy="29.3" r="6.1" fill="#ffcf8a" opacity="0.1"/><circle cx="38.3" cy="232.4" r="9" fill="#ffcf8a" opacity="0.1"/><circle cx="113.8" cy="26.2" r="8.3" fill="#ffcf8a" opacity="0.1"/><circle cx="65.1" cy="243.2" r="6.5" fill="#ffcf8a" opacity="0.1"/><circle cx="296.1" cy="199.3" r="6.4" fill="#ffcf8a" opacity="0"/><circle cx="291.8" cy="108.4" r="10" fill="#ffcf8a" opacity="0.1"/><circle cx="85.3" cy="33" r="10.5" fill="#ffcf8a" opacity="0.1"/><circle cx="237.5" cy="46.7" r="10" fill="#ffcf8a" opacity="0.1"/><circle cx="347.4" cy="143.8" r="4.4" fill="#ffcf8a" opacity="0.1"/><rect x="0" y="296" width="390" height="80" fill="url(#w_bar)"/><rect x="0" y="296" width="390" height="1.6" fill="#f0c995" opacity=".75"/><ellipse cx="78" cy="306" rx="60" ry="5" fill="#ffc98a" opacity=".16"/><ellipse cx="195" cy="306" rx="70" ry="5" fill="#ffc98a" opacity=".16"/><ellipse cx="312" cy="306" rx="60" ry="5" fill="#ffc98a" opacity=".16"/><path d="M326 296 L326 214 Q326 198 334 194 L334 164 L344 164 L344 194 Q352 198 352 214 L352 296 Z" fill="#0f1712"/><rect x="334" y="164" width="10" height="17" fill="#7d1a2b"/><rect x="328" y="232" width="22" height="34" rx="1" fill="#efe4c8" opacity=".92"/><rect x="331" y="240" width="16" height="1.4" fill="#8a6a3a"/><rect x="333" y="246" width="12" height="1" fill="#8a6a3a" opacity=".7"/><rect x="331" y="254" width="16" height="4" fill="#7d1a2b" opacity=".8"/><rect x="328.5" y="200" width="1.6" height="92" fill="#fff" opacity=".22"/><path d="M264 208 Q262 252 284 258 Q306 252 304 208 Z" fill="#fff" opacity=".07"/><path d="M266.5 232 Q268 254 284 257 Q300 254 301.5 232 Z" fill="url(#w_wine)"/><ellipse cx="284" cy="232" rx="17.5" ry="3" fill="#d23a5c" opacity=".85"/><path d="M264 208 Q262 252 284 258 Q306 252 304 208" fill="none" stroke="#f6e7c8" stroke-width="1.1" opacity=".75"/><ellipse cx="284" cy="208" rx="20" ry="3" fill="none" stroke="#f6e7c8" stroke-width="1" opacity=".6"/><rect x="283.3" y="258" width="1.4" height="34" fill="#f6e7c8" opacity=".7"/><ellipse cx="284" cy="294" rx="15" ry="2.6" fill="none" stroke="#f6e7c8" stroke-width="1.1" opacity=".7"/><path d="M270 214 Q269 238 276 248" fill="none" stroke="#fff" stroke-width="1.4" opacity=".35"/><circle cx="60" cy="276" r="44" fill="url(#w_lamp)" opacity=".8"/><rect x="50" y="276" width="20" height="20" rx="3" fill="#f1c27a" opacity=".35"/><rect x="50" y="276" width="20" height="20" rx="3" fill="none" stroke="#f6e7c8" stroke-width=".8" opacity=".5"/><path d="M60 268 Q56 276 60 282 Q64 276 60 268 Z" fill="#ffe9b8"/><rect width="390" height="844" fill="url(#w_shade)"/></svg></div><div class="bgl b-sake"><svg viewBox="0 0 390 844" preserveAspectRatio="xMidYMin slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="s_bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d150c"/><stop offset=".35" stop-color="#15100a"/><stop offset="1" stop-color="#0a0806"/></linearGradient><radialGradient id="s_paper" cx=".5" cy=".55" r=".75"><stop offset="0" stop-color="#ffe9bd"/><stop offset=".55" stop-color="#eec585"/><stop offset="1" stop-color="#b9813f"/></radialGradient><radialGradient id="s_glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffe0a0" stop-opacity=".9"/><stop offset=".3" stop-color="#ffc56e" stop-opacity=".4"/><stop offset="1" stop-color="#ffb45e" stop-opacity="0"/></radialGradient><linearGradient id="s_hinoki" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ecd0a0"/><stop offset=".25" stop-color="#d3ac72"/><stop offset="1" stop-color="#9c7440"/></linearGradient><linearGradient id="s_front" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b4a25"/><stop offset="1" stop-color="#1a120a"/></linearGradient><linearGradient id="s_noren" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16213f"/><stop offset="1" stop-color="#24345f"/></linearGradient><linearGradient id="s_porc" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#bdb8ac"/><stop offset=".35" stop-color="#fbf9f3"/><stop offset="1" stop-color="#aaa497"/></linearGradient><radialGradient id="s_sugi" cx=".38" cy=".32" r=".75"><stop offset="0" stop-color="#8a7a3c"/><stop offset=".6" stop-color="#5a4a22"/><stop offset="1" stop-color="#2c2410"/></radialGradient><linearGradient id="s_back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3c57e" stop-opacity=".1"/><stop offset="1" stop-color="#ffdca0" stop-opacity=".7"/></linearGradient><linearGradient id="s_shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0c0a08" stop-opacity=".1"/><stop offset=".3" stop-color="#0c0a08" stop-opacity="0"/><stop offset=".41" stop-color="#0c0a08" stop-opacity=".3"/><stop offset=".52" stop-color="#0c0a08" stop-opacity=".82"/><stop offset="1" stop-color="#0c0a08" stop-opacity=".95"/></linearGradient></defs><rect width="390" height="844" fill="url(#s_bg)"/><rect x="176.4" y="185.5" width="47.3" height="1" fill="#d9b27a" opacity="0"/><rect x="198.1" y="192.7" width="20.6" height="1" fill="#d9b27a" opacity="0"/><rect x="245.7" y="246.2" width="17.4" height="1" fill="#d9b27a" opacity="0"/><rect x="35.4" y="250.5" width="39" height="1" fill="#d9b27a" opacity="0"/><rect x="383.1" y="290.8" width="37.5" height="1" fill="#d9b27a" opacity="0"/><rect x="61.4" y="43.9" width="33" height="1" fill="#d9b27a" opacity="0"/><rect x="74.2" y="102.9" width="15.1" height="1" fill="#d9b27a" opacity="0"/><rect x="171.8" y="259" width="32.7" height="1" fill="#d9b27a" opacity="0"/><rect x="194.9" y="212.2" width="30.5" height="1" fill="#d9b27a" opacity="0"/><rect x="389.1" y="298.9" width="44.2" height="1" fill="#d9b27a" opacity="0"/><rect x="123" y="99.7" width="24.4" height="1" fill="#d9b27a" opacity="0"/><rect x="298.9" y="144.1" width="44.5" height="1" fill="#d9b27a" opacity="0"/><rect x="373.6" y="260.3" width="14" height="1" fill="#d9b27a" opacity="0"/><rect x="355" y="162.2" width="49.3" height="1" fill="#d9b27a" opacity="0"/><rect x="28.5" y="203.7" width="42" height="1" fill="#d9b27a" opacity="0"/><rect x="34" y="126.5" width="48.7" height="1" fill="#d9b27a" opacity="0.1"/><rect x="46" y="104.1" width="17.6" height="1" fill="#d9b27a" opacity="0"/><rect x="310.8" y="86.2" width="34.1" height="1" fill="#d9b27a" opacity="0"/><rect x="74.4" y="230.3" width="18.7" height="1" fill="#d9b27a" opacity="0"/><rect x="45.4" y="149.4" width="21.7" height="1" fill="#d9b27a" opacity="0"/><rect x="378.7" y="248.9" width="24.9" height="1" fill="#d9b27a" opacity="0.1"/><rect x="82.2" y="142.5" width="44.8" height="1" fill="#d9b27a" opacity="0"/><rect x="39.1" y="297.2" width="21.7" height="1" fill="#d9b27a" opacity="0"/><rect x="301.3" y="125.5" width="24.7" height="1" fill="#d9b27a" opacity="0"/><rect x="35.1" y="191.5" width="22.7" height="1" fill="#d9b27a" opacity="0"/><rect x="145" y="157.8" width="48.5" height="1" fill="#d9b27a" opacity="0"/><rect x="224.1" y="265.3" width="20.6" height="1" fill="#d9b27a" opacity="0"/><rect x="354.3" y="252.6" width="23" height="1" fill="#d9b27a" opacity="0"/><rect x="288.4" y="284.5" width="21.1" height="1" fill="#d9b27a" opacity="0.1"/><rect x="344.1" y="196.9" width="29.2" height="1" fill="#d9b27a" opacity="0"/><rect x="15.1" y="290.3" width="22.6" height="1" fill="#d9b27a" opacity="0"/><rect x="100.2" y="254.2" width="35.5" height="1" fill="#d9b27a" opacity="0"/><rect x="68.4" y="227.3" width="16.5" height="1" fill="#d9b27a" opacity="0"/><rect x="218.2" y="261.6" width="36.1" height="1" fill="#d9b27a" opacity="0"/><rect x="357.8" y="93" width="14.6" height="1" fill="#d9b27a" opacity="0"/><rect x="173.8" y="55.7" width="20.3" height="1" fill="#d9b27a" opacity="0"/><rect x="223.1" y="74.2" width="27" height="1" fill="#d9b27a" opacity="0.1"/><rect x="382.4" y="210.8" width="38.9" height="1" fill="#d9b27a" opacity="0"/><rect x="54.7" y="49.1" width="14.6" height="1" fill="#d9b27a" opacity="0.1"/><rect x="273.4" y="290.3" width="14.8" height="1" fill="#d9b27a" opacity="0"/><rect x="4" y="52" width="264" height="256" fill="url(#s_glow)" opacity=".55"/><rect x="34" y="82" width="204" height="196" fill="url(#s_paper)"/><rect x="58.6" y="82" width="1.8" height="196" fill="#3b2914"/><rect x="84.1" y="82" width="1.8" height="196" fill="#3b2914"/><rect x="109.6" y="82" width="1.8" height="196" fill="#3b2914"/><rect x="135.1" y="82" width="1.8" height="196" fill="#3b2914"/><rect x="160.6" y="82" width="1.8" height="196" fill="#3b2914"/><rect x="186.1" y="82" width="1.8" height="196" fill="#3b2914"/><rect x="211.6" y="82" width="1.8" height="196" fill="#3b2914"/><rect x="34" y="120.3" width="204" height="1.8" fill="#3b2914"/><rect x="34" y="159.5" width="204" height="1.8" fill="#3b2914"/><rect x="34" y="198.7" width="204" height="1.8" fill="#3b2914"/><rect x="34" y="237.9" width="204" height="1.8" fill="#3b2914"/><rect x="34" y="178" width="204" height="4" fill="#2c1e0f"/><rect x="31" y="79" width="210" height="202" fill="none" stroke="#2c1e0f" stroke-width="6"/><rect x="254" y="84" width="124" height="194" fill="#100b07"/><rect x="254" y="84" width="124" height="194" fill="none" stroke="#3b2914" stroke-width="4"/><rect x="257" y="88" width="118" height="58" fill="url(#s_back)"/><path d="M259.1 146 L259.1 115.5 Q259.1 104.9 263.2 102.8 L263.2 93.3 L268.8 93.3 L268.8 102.8 Q272.9 104.9 272.9 115.5 L272.9 146 Z" fill="#18294a"/><rect x="262.8" y="93.3" width="6.3" height="5.3" fill="#b3261e"/><rect x="260.7" y="121.8" width="10.6" height="19" fill="#f4efe2" opacity=".93"/><rect x="265.5" y="124.3" width="1.7" height="4" rx=".6" fill="#1a1512" opacity=".85"/><rect x="265" y="128.9" width="2.3" height="4" rx=".6" fill="#1a1512" opacity=".85"/><rect x="265.4" y="133.6" width="2.3" height="4" rx=".6" fill="#1a1512" opacity=".85"/><rect x="269.5" y="136.7" width="1.8" height="1.8" fill="#b3261e"/><rect x="260.1" y="115.5" width="1" height="28.5" fill="#fff" opacity=".18"/><path d="M276.2 146 L276.2 114.9 Q276.2 104.2 280.4 102.1 L280.4 92.4 L286.2 92.4 L286.2 102.1 Q290.4 104.2 290.4 114.9 L290.4 146 Z" fill="#18294a"/><rect x="280" y="92.4" width="6.5" height="5.4" fill="#c9a46a"/><rect x="277.8" y="121.4" width="11.1" height="19.3" fill="#f4efe2" opacity=".93"/><rect x="282.4" y="123.9" width="2.5" height="4.1" rx=".6" fill="#1a1512" opacity=".85"/><rect x="282.6" y="128.6" width="2" height="4.1" rx=".6" fill="#1a1512" opacity=".85"/><rect x="282.5" y="133.4" width="2.5" height="4.1" rx=".6" fill="#1a1512" opacity=".85"/><rect x="287" y="136.6" width="1.8" height="1.8" fill="#b3261e"/><rect x="277.2" y="114.9" width="1" height="29.1" fill="#fff" opacity=".18"/><path d="M293.9 146 L293.9 116.5 Q293.9 106.3 298.1 104.3 L298.1 95.1 L303.7 95.1 L303.7 104.3 Q307.9 106.3 307.9 116.5 L307.9 146 Z" fill="#14301f"/><rect x="297.7" y="95.1" width="6.4" height="5.1" fill="#c9a46a"/><rect x="295.5" y="122.6" width="10.8" height="18.3" fill="#f4efe2" opacity=".93"/><rect x="299.9" y="125.1" width="1.7" height="3.8" rx=".6" fill="#1a1512" opacity=".85"/><rect x="300" y="129.5" width="2.6" height="3.8" rx=".6" fill="#1a1512" opacity=".85"/><rect x="300.2" y="134" width="2.3" height="3.8" rx=".6" fill="#1a1512" opacity=".85"/><rect x="304.5" y="136.9" width="1.8" height="1.8" fill="#b3261e"/><rect x="294.9" y="116.5" width="1" height="27.5" fill="#fff" opacity=".18"/><path d="M310.8 146 L310.8 115.9 Q310.8 105.5 315.1 103.4 L315.1 94.1 L320.7 94.1 L320.7 103.4 Q325 105.5 325 115.9 L325 146 Z" fill="#2b1c10"/><rect x="314.7" y="94.1" width="6.5" height="5.2" fill="#1a1512"/><rect x="312.4" y="122.1" width="11" height="18.7" fill="#f4efe2" opacity=".93"/><rect x="317.2" y="124.6" width="1.7" height="3.9" rx=".6" fill="#1a1512" opacity=".85"/><rect x="317.1" y="129.2" width="1.6" height="3.9" rx=".6" fill="#1a1512" opacity=".85"/><rect x="316.9" y="133.7" width="2.1" height="3.9" rx=".6" fill="#1a1512" opacity=".85"/><rect x="321.6" y="136.8" width="1.8" height="1.8" fill="#b3261e"/><rect x="311.8" y="115.9" width="1" height="28.1" fill="#fff" opacity=".18"/><path d="M327.8 146 L327.8 116.1 Q327.8 105.8 332 103.8 L332 94.5 L337.7 94.5 L337.7 103.8 Q341.9 105.8 341.9 116.1 L341.9 146 Z" fill="#14301f"/><rect x="331.6" y="94.5" width="6.4" height="5.1" fill="#1a1512"/><rect x="329.4" y="122.3" width="10.9" height="18.5" fill="#f4efe2" opacity=".93"/><rect x="333.5" y="124.8" width="1.6" height="3.8" rx=".6" fill="#1a1512" opacity=".85"/><rect x="333.5" y="129.3" width="2.3" height="3.8" rx=".6" fill="#1a1512" opacity=".85"/><rect x="333.4" y="133.8" width="1.8" height="3.8" rx=".6" fill="#1a1512" opacity=".85"/><rect x="338.5" y="136.9" width="1.8" height="1.8" fill="#b3261e"/><rect x="328.8" y="116.1" width="1" height="27.9" fill="#fff" opacity=".18"/><path d="M345.8 146 L345.8 116.3 Q345.8 106.1 350 104 L350 94.8 L355.6 94.8 L355.6 104 Q359.8 106.1 359.8 116.3 L359.8 146 Z" fill="#1d3a2b"/><rect x="349.6" y="94.8" width="6.4" height="5.1" fill="#f4efe2"/><rect x="347.4" y="122.4" width="10.9" height="18.4" fill="#f4efe2" opacity=".93"/><rect x="351.6" y="124.9" width="1.9" height="3.8" rx=".6" fill="#1a1512" opacity=".85"/><rect x="351.9" y="129.4" width="2.4" height="3.8" rx=".6" fill="#1a1512" opacity=".85"/><rect x="352" y="133.9" width="1.8" height="3.8" rx=".6" fill="#1a1512" opacity=".85"/><rect x="356.4" y="136.9" width="1.8" height="1.8" fill="#b3261e"/><rect x="346.8" y="116.3" width="1" height="27.7" fill="#fff" opacity=".18"/><rect x="256" y="146" width="120" height="4.5" fill="#6b4a25"/><rect x="256" y="146" width="120" height="1.1" fill="#f0d29b" opacity=".75"/><rect x="257" y="152" width="118" height="58" fill="url(#s_back)"/><path d="M259.3 210 L259.3 178.9 Q259.3 168.2 263.3 166 L263.3 156.4 L268.7 156.4 L268.7 166 Q272.7 168.2 272.7 178.9 L272.7 210 Z" fill="#1d3a2b"/><rect x="262.9" y="156.4" width="6.1" height="5.4" fill="#b3261e"/><rect x="260.9" y="185.3" width="10.2" height="19.3" fill="#f4efe2" opacity=".93"/><rect x="264.5" y="187.8" width="2" height="4.1" rx=".6" fill="#1a1512" opacity=".85"/><rect x="265.4" y="192.6" width="1.6" height="4.1" rx=".6" fill="#1a1512" opacity=".85"/><rect x="264.4" y="197.4" width="2.6" height="4.1" rx=".6" fill="#1a1512" opacity=".85"/><rect x="269.3" y="200.6" width="1.8" height="1.8" fill="#b3261e"/><rect x="260.3" y="178.9" width="1" height="29.1" fill="#fff" opacity=".18"/><path d="M276.5 210 L276.5 180.2 Q276.5 169.9 280.4 167.9 L280.4 158.6 L285.7 158.6 L285.7 167.9 Q289.7 169.9 289.7 180.2 L289.7 210 Z" fill="#1d3a2b"/><rect x="280" y="158.6" width="6.1" height="5.1" fill="#1a1512"/><rect x="278.1" y="186.4" width="10" height="18.5" fill="#f4efe2" opacity=".93"/><rect x="281.8" y="188.9" width="2.1" height="3.8" rx=".6" fill="#1a1512" opacity=".85"/><rect x="282.2" y="193.4" width="2.3" height="3.8" rx=".6" fill="#1a1512" opacity=".85"/><rect x="282.4" y="197.9" width="2.2" height="3.8" rx=".6" fill="#1a1512" opacity=".85"/><rect x="286.3" y="200.9" width="1.8" height="1.8" fill="#b3261e"/><rect x="277.5" y="180.2" width="1" height="27.8" fill="#fff" opacity=".18"/><path d="M292 210 L292 180.8 Q292 170.7 296.3 168.7 L296.3 159.6 L302 159.6 L302 168.7 Q306.3 170.7 306.3 180.8 L306.3 210 Z" fill="#14301f"/><rect x="295.9" y="159.6" width="6.5" height="5" fill="#c9a46a"/><rect x="293.6" y="186.8" width="11.1" height="18.1" fill="#f4efe2" opacity=".93"/><rect x="298.3" y="189.3" width="1.9" height="3.7" rx=".6" fill="#1a1512" opacity=".85"/><rect x="297.9" y="193.7" width="2.2" height="3.7" rx=".6" fill="#1a1512" opacity=".85"/><rect x="298.1" y="198.1" width="2.2" height="3.7" rx=".6" fill="#1a1512" opacity=".85"/><rect x="302.9" y="201" width="1.8" height="1.8" fill="#b3261e"/><rect x="293" y="180.8" width="1" height="27.2" fill="#fff" opacity=".18"/><path d="M309.9 210 L309.9 179.3 Q309.9 168.8 313.9 166.7 L313.9 157.2 L319.2 157.2 L319.2 166.7 Q323.2 168.8 323.2 179.3 L323.2 210 Z" fill="#18294a"/><rect x="313.5" y="157.2" width="6.1" height="5.3" fill="#b3261e"/><rect x="311.5" y="185.7" width="10.1" height="19" fill="#f4efe2" opacity=".93"/><rect x="315.8" y="188.2" width="2.4" height="4" rx=".6" fill="#1a1512" opacity=".85"/><rect x="316" y="192.9" width="1.7" height="4" rx=".6" fill="#1a1512" opacity=".85"/><rect x="315" y="197.5" width="2.1" height="4" rx=".6" fill="#1a1512" opacity=".85"/><rect x="319.8" y="200.7" width="1.8" height="1.8" fill="#b3261e"/><rect x="310.9" y="179.3" width="1" height="28.7" fill="#fff" opacity=".18"/><path d="M326.5 210 L326.5 181.4 Q326.5 171.5 330.5 169.5 L330.5 160.6 L336 160.6 L336 169.5 Q340.1 171.5 340.1 181.4 L340.1 210 Z" fill="#1d3a2b"/><rect x="330.1" y="160.6" width="6.2" height="4.9" fill="#b3261e"/><rect x="328.1" y="187.3" width="10.4" height="17.8" fill="#f4efe2" opacity=".93"/><rect x="332.5" y="189.8" width="1.9" height="3.6" rx=".6" fill="#1a1512" opacity=".85"/><rect x="332.4" y="194" width="2.4" height="3.6" rx=".6" fill="#1a1512" opacity=".85"/><rect x="332.2" y="198.3" width="1.6" height="3.6" rx=".6" fill="#1a1512" opacity=".85"/><rect x="336.7" y="201.1" width="1.8" height="1.8" fill="#b3261e"/><rect x="327.5" y="181.4" width="1" height="26.6" fill="#fff" opacity=".18"/><path d="M342.5 210 L342.5 180 Q342.5 169.7 346.8 167.6 L346.8 158.3 L352.5 158.3 L352.5 167.6 Q356.7 169.7 356.7 180 L356.7 210 Z" fill="#14301f"/><rect x="346.4" y="158.3" width="6.5" height="5.2" fill="#d9b38a"/><rect x="344.1" y="186.2" width="11" height="18.6" fill="#f4efe2" opacity=".93"/><rect x="348.7" y="188.7" width="2.4" height="3.9" rx=".6" fill="#1a1512" opacity=".85"/><rect x="348.4" y="193.3" width="2.4" height="3.9" rx=".6" fill="#1a1512" opacity=".85"/><rect x="349" y="197.8" width="1.7" height="3.9" rx=".6" fill="#1a1512" opacity=".85"/><rect x="353.3" y="200.8" width="1.8" height="1.8" fill="#b3261e"/><rect x="343.5" y="180" width="1" height="28" fill="#fff" opacity=".18"/><path d="M360.7 210 L360.7 181.2 Q360.7 171.3 364.9 169.3 L364.9 160.4 L370.6 160.4 L370.6 169.3 Q374.8 171.3 374.8 181.2 L374.8 210 Z" fill="#2b1c10"/><rect x="364.5" y="160.4" width="6.5" height="5" fill="#b3261e"/><rect x="362.3" y="187.2" width="11" height="17.9" fill="#f4efe2" opacity=".93"/><rect x="366.8" y="189.7" width="2.5" height="3.6" rx=".6" fill="#1a1512" opacity=".85"/><rect x="366.5" y="194" width="2.2" height="3.6" rx=".6" fill="#1a1512" opacity=".85"/><rect x="367.1" y="198.2" width="2.4" height="3.6" rx=".6" fill="#1a1512" opacity=".85"/><rect x="371.4" y="201" width="1.8" height="1.8" fill="#b3261e"/><rect x="361.7" y="181.2" width="1" height="26.8" fill="#fff" opacity=".18"/><rect x="256" y="210" width="120" height="4.5" fill="#6b4a25"/><rect x="256" y="210" width="120" height="1.1" fill="#f0d29b" opacity=".75"/><rect x="257" y="216" width="118" height="58" fill="url(#s_back)"/><path d="M259.1 274 L259.1 243.7 Q259.1 233.2 263.3 231.1 L263.3 221.7 L268.7 221.7 L268.7 231.1 Q272.9 233.2 272.9 243.7 L272.9 274 Z" fill="#1d3a2b"/><rect x="262.9" y="221.7" width="6.3" height="5.2" fill="#c9a46a"/><rect x="260.7" y="250" width="10.5" height="18.8" fill="#f4efe2" opacity=".93"/><rect x="265.2" y="252.5" width="2.4" height="3.9" rx=".6" fill="#1a1512" opacity=".85"/><rect x="265.1" y="257.1" width="2.3" height="3.9" rx=".6" fill="#1a1512" opacity=".85"/><rect x="264.6" y="261.7" width="2.5" height="3.9" rx=".6" fill="#1a1512" opacity=".85"/><rect x="269.5" y="264.8" width="1.8" height="1.8" fill="#b3261e"/><rect x="260.1" y="243.7" width="1" height="28.3" fill="#fff" opacity=".18"/><path d="M276.4 274 L276.4 244 Q276.4 233.7 280.8 231.6 L280.8 222.3 L286.6 222.3 L286.6 231.6 Q291 233.7 291 244 L291 274 Z" fill="#18294a"/><rect x="280.4" y="222.3" width="6.6" height="5.2" fill="#f4efe2"/><rect x="278" y="250.2" width="11.4" height="18.6" fill="#f4efe2" opacity=".93"/><rect x="283.1" y="252.7" width="2.5" height="3.9" rx=".6" fill="#1a1512" opacity=".85"/><rect x="282.4" y="257.3" width="1.7" height="3.9" rx=".6" fill="#1a1512" opacity=".85"/><rect x="282.5" y="261.8" width="2.2" height="3.9" rx=".6" fill="#1a1512" opacity=".85"/><rect x="287.6" y="264.8" width="1.8" height="1.8" fill="#b3261e"/><rect x="277.4" y="244" width="1" height="28" fill="#fff" opacity=".18"/><path d="M295 274 L295 245.5 Q295 235.7 299.1 233.7 L299.1 224.9 L304.7 224.9 L304.7 233.7 Q308.8 235.7 308.8 245.5 L308.8 274 Z" fill="#3b2812"/><rect x="298.7" y="224.9" width="6.3" height="4.9" fill="#1a1512"/><rect x="296.6" y="251.4" width="10.6" height="17.7" fill="#f4efe2" opacity=".93"/><rect x="301.2" y="253.9" width="1.8" height="3.6" rx=".6" fill="#1a1512" opacity=".85"/><rect x="300.6" y="258.1" width="2.4" height="3.6" rx=".6" fill="#1a1512" opacity=".85"/><rect x="300.4" y="262.4" width="1.7" height="3.6" rx=".6" fill="#1a1512" opacity=".85"/><rect x="305.4" y="265.1" width="1.8" height="1.8" fill="#b3261e"/><rect x="296" y="245.5" width="1" height="26.5" fill="#fff" opacity=".18"/><path d="M311.8 274 L311.8 243.1 Q311.8 232.5 316.1 230.4 L316.1 220.8 L321.7 220.8 L321.7 230.4 Q326 232.5 326 243.1 L326 274 Z" fill="#0f1c33"/><rect x="315.7" y="220.8" width="6.5" height="5.3" fill="#1a1512"/><rect x="313.4" y="249.5" width="11" height="19.2" fill="#f4efe2" opacity=".93"/><rect x="318.3" y="252" width="2.1" height="4.1" rx=".6" fill="#1a1512" opacity=".85"/><rect x="318.3" y="256.7" width="1.7" height="4.1" rx=".6" fill="#1a1512" opacity=".85"/><rect x="317.5" y="261.5" width="2.1" height="4.1" rx=".6" fill="#1a1512" opacity=".85"/><rect x="322.6" y="264.7" width="1.8" height="1.8" fill="#b3261e"/><rect x="312.8" y="243.1" width="1" height="28.9" fill="#fff" opacity=".18"/><path d="M328.8 274 L328.8 243.7 Q328.8 233.3 333.1 231.2 L333.1 221.8 L338.8 221.8 L338.8 231.2 Q343 233.3 343 243.7 L343 274 Z" fill="#14301f"/><rect x="332.7" y="221.8" width="6.5" height="5.2" fill="#d9b38a"/><rect x="330.4" y="250" width="11" height="18.8" fill="#f4efe2" opacity=".93"/><rect x="335.2" y="252.5" width="2.2" height="3.9" rx=".6" fill="#1a1512" opacity=".85"/><rect x="334.6" y="257.1" width="2" height="3.9" rx=".6" fill="#1a1512" opacity=".85"/><rect x="335.2" y="261.7" width="2.5" height="3.9" rx=".6" fill="#1a1512" opacity=".85"/><rect x="339.6" y="264.8" width="1.8" height="1.8" fill="#b3261e"/><rect x="329.8" y="243.7" width="1" height="28.3" fill="#fff" opacity=".18"/><path d="M345.7 274 L345.7 242.8 Q345.7 232 350 229.8 L350 220.2 L355.7 220.2 L355.7 229.8 Q360 232 360 242.8 L360 274 Z" fill="#14301f"/><rect x="349.6" y="220.2" width="6.5" height="5.4" fill="#f4efe2"/><rect x="347.3" y="249.2" width="11.2" height="19.4" fill="#f4efe2" opacity=".93"/><rect x="351.8" y="251.7" width="1.8" height="4.1" rx=".6" fill="#1a1512" opacity=".85"/><rect x="351.8" y="256.5" width="2.1" height="4.1" rx=".6" fill="#1a1512" opacity=".85"/><rect x="351.9" y="261.3" width="1.6" height="4.1" rx=".6" fill="#1a1512" opacity=".85"/><rect x="356.6" y="264.6" width="1.8" height="1.8" fill="#b3261e"/><rect x="346.7" y="242.8" width="1" height="29.2" fill="#fff" opacity=".18"/><rect x="256" y="274" width="120" height="4.5" fill="#6b4a25"/><rect x="256" y="274" width="120" height="1.1" fill="#f0d29b" opacity=".75"/><rect x="0" y="0" width="390" height="10" fill="#0c0906"/><rect x="0" y="8" width="390" height="5" fill="#3b2914"/><path d="M1 12 L77 12 L77 56 Q39.0 61 1 56 Z" fill="url(#s_noren)"/><rect x="1" y="12" width="1.2" height="44" fill="#fff" opacity=".07"/><rect x="20.5" y="14" width=".8" height="40" fill="#000" opacity=".14"/><rect x="40.0" y="14" width=".8" height="40" fill="#000" opacity=".14"/><rect x="59.5" y="14" width=".8" height="40" fill="#000" opacity=".14"/><path d="M79 12 L155 12 L155 59 Q117.0 64 79 59 Z" fill="url(#s_noren)"/><rect x="79" y="12" width="1.2" height="47" fill="#fff" opacity=".07"/><rect x="98.5" y="14" width=".8" height="43" fill="#000" opacity=".14"/><rect x="118.0" y="14" width=".8" height="43" fill="#000" opacity=".14"/><rect x="137.5" y="14" width=".8" height="43" fill="#000" opacity=".14"/><path d="M157 12 L233 12 L233 56 Q195.0 61 157 56 Z" fill="url(#s_noren)"/><rect x="157" y="12" width="1.2" height="44" fill="#fff" opacity=".07"/><rect x="176.5" y="14" width=".8" height="40" fill="#000" opacity=".14"/><rect x="196.0" y="14" width=".8" height="40" fill="#000" opacity=".14"/><rect x="215.5" y="14" width=".8" height="40" fill="#000" opacity=".14"/><path d="M235 12 L311 12 L311 59 Q273.0 64 235 59 Z" fill="url(#s_noren)"/><rect x="235" y="12" width="1.2" height="47" fill="#fff" opacity=".07"/><rect x="254.5" y="14" width=".8" height="43" fill="#000" opacity=".14"/><rect x="274.0" y="14" width=".8" height="43" fill="#000" opacity=".14"/><rect x="293.5" y="14" width=".8" height="43" fill="#000" opacity=".14"/><path d="M313 12 L389 12 L389 56 Q351.0 61 313 56 Z" fill="url(#s_noren)"/><rect x="313" y="12" width="1.2" height="44" fill="#fff" opacity=".07"/><rect x="332.5" y="14" width=".8" height="40" fill="#000" opacity=".14"/><rect x="352.0" y="14" width=".8" height="40" fill="#000" opacity=".14"/><rect x="371.5" y="14" width=".8" height="40" fill="#000" opacity=".14"/><path d="M195 21.5 L205.8 27.8 L205.8 40.2 L195 46.5 L184.2 40.2 L184.2 27.8 Z" fill="none" stroke="#f4efe2" stroke-width="2" opacity=".9"/><path d="M195 27.5 L200.6 30.8 L200.6 37.2 L195 40.5 L189.4 37.2 L189.4 30.8 Z" fill="#f4efe2" opacity=".85"/><rect x="19.4" y="56" width="1.2" height="26" fill="#6b4a25"/><circle cx="20" cy="104" r="23" fill="url(#s_sugi)"/><rect x="11.2" y="103.1" width="3.6" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(88.4 11.2 103.1)"/><rect x="19.5" y="102.6" width="3.1" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(172.2 19.5 102.6)"/><rect x="25.2" y="101.3" width="2.9" height=".7" fill="#c9b66a" opacity="0.1" transform="rotate(78.1 25.2 101.3)"/><rect x="27.9" y="85.9" width="3" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(34.5 27.9 85.9)"/><rect x="5" y="90.3" width="2.3" height=".7" fill="#c9b66a" opacity="0.3" transform="rotate(4.1 5 90.3)"/><rect x="21.7" y="108.7" width="3.4" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(64 21.7 108.7)"/><rect x="18.3" y="102.4" width="3.5" height=".7" fill="#c9b66a" opacity="0.1" transform="rotate(91.9 18.3 102.4)"/><rect x="20" y="108.4" width="3.1" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(67.6 20 108.4)"/><rect x="10" y="110" width="2.3" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(113.6 10 110)"/><rect x="12.5" y="95.1" width="3.7" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(154.2 12.5 95.1)"/><rect x="21.8" y="120.2" width="3.6" height=".7" fill="#c9b66a" opacity="0.3" transform="rotate(56.9 21.8 120.2)"/><rect x="11.9" y="122.6" width="2.4" height=".7" fill="#c9b66a" opacity="0.3" transform="rotate(159.8 11.9 122.6)"/><rect x="23.5" y="107.9" width="3.5" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(17.5 23.5 107.9)"/><rect x="24.6" y="95.9" width="3.6" height=".7" fill="#c9b66a" opacity="0.1" transform="rotate(72.5 24.6 95.9)"/><rect x="19.8" y="103.6" width="2.4" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(164 19.8 103.6)"/><rect x="22.5" y="103.5" width="3" height=".7" fill="#c9b66a" opacity="0.3" transform="rotate(90.5 22.5 103.5)"/><rect x="18.4" y="100.2" width="2.1" height=".7" fill="#c9b66a" opacity="0.1" transform="rotate(6.7 18.4 100.2)"/><rect x="9.3" y="100.4" width="3.1" height=".7" fill="#c9b66a" opacity="0.1" transform="rotate(33.2 9.3 100.4)"/><rect x="25.3" y="121.7" width="4" height=".7" fill="#c9b66a" opacity="0.3" transform="rotate(17.1 25.3 121.7)"/><rect x="39.4" y="111.9" width="2.9" height=".7" fill="#c9b66a" opacity="0.3" transform="rotate(58.8 39.4 111.9)"/><rect x="8.9" y="106.3" width="2.9" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(2.4 8.9 106.3)"/><rect x="14.4" y="86.3" width="2.4" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(133.1 14.4 86.3)"/><rect x="16.4" y="106.4" width="2.3" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(2.8 16.4 106.4)"/><rect x="33.8" y="93" width="3.4" height=".7" fill="#c9b66a" opacity="0.3" transform="rotate(113.3 33.8 93)"/><rect x="9.1" y="111.4" width="3" height=".7" fill="#c9b66a" opacity="0.3" transform="rotate(144.9 9.1 111.4)"/><rect x="19" y="124" width="3.5" height=".7" fill="#c9b66a" opacity="0.3" transform="rotate(146.6 19 124)"/><rect x="3.6" y="115" width="3.8" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(138.1 3.6 115)"/><rect x="20.9" y="95.1" width="3.4" height=".7" fill="#c9b66a" opacity="0.1" transform="rotate(61.5 20.9 95.1)"/><rect x="19.8" y="104" width="2.7" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(112.3 19.8 104)"/><rect x="22.3" y="124.7" width="3.3" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(118.8 22.3 124.7)"/><rect x="9.4" y="99" width="2.8" height=".7" fill="#c9b66a" opacity="0.3" transform="rotate(115.6 9.4 99)"/><rect x="14.9" y="88" width="4" height=".7" fill="#c9b66a" opacity="0.1" transform="rotate(110.8 14.9 88)"/><rect x="19.6" y="98.4" width="2.8" height=".7" fill="#c9b66a" opacity="0.1" transform="rotate(35.2 19.6 98.4)"/><rect x="18.5" y="105.5" width="2.5" height=".7" fill="#c9b66a" opacity="0.3" transform="rotate(99 18.5 105.5)"/><rect x="-1.3" y="103" width="3.1" height=".7" fill="#c9b66a" opacity="0.3" transform="rotate(114.8 -1.3 103)"/><rect x="20.6" y="102.4" width="3.2" height=".7" fill="#c9b66a" opacity="0.3" transform="rotate(8.1 20.6 102.4)"/><rect x="23.2" y="102.5" width="2.9" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(89.2 23.2 102.5)"/><rect x="19" y="103.2" width="3.9" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(94.8 19 103.2)"/><rect x="13.4" y="99.4" width="2.6" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(100.9 13.4 99.4)"/><rect x="16.7" y="119.4" width="2.6" height=".7" fill="#c9b66a" opacity="0.1" transform="rotate(44.1 16.7 119.4)"/><rect x="23.3" y="104.9" width="3.5" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(161.6 23.3 104.9)"/><rect x="20" y="102.9" width="4" height=".7" fill="#c9b66a" opacity="0.3" transform="rotate(13.2 20 102.9)"/><rect x="27.8" y="98.7" width="3" height=".7" fill="#c9b66a" opacity="0.3" transform="rotate(43.9 27.8 98.7)"/><rect x="-0.4" y="101" width="3.4" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(176.2 -0.4 101)"/><rect x="25.4" y="91.9" width="2.2" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(82 25.4 91.9)"/><rect x="20.3" y="105.1" width="3.1" height=".7" fill="#c9b66a" opacity="0.1" transform="rotate(79.7 20.3 105.1)"/><rect x="15.1" y="95.3" width="2.5" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(75.5 15.1 95.3)"/><rect x="22" y="92.5" width="4" height=".7" fill="#c9b66a" opacity="0.3" transform="rotate(132.2 22 92.5)"/><rect x="20.2" y="106.5" width="3.8" height=".7" fill="#c9b66a" opacity="0.3" transform="rotate(112.5 20.2 106.5)"/><rect x="16.2" y="108.6" width="3.4" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(106.5 16.2 108.6)"/><rect x="8.9" y="91.7" width="2.4" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(176.3 8.9 91.7)"/><rect x="36.7" y="94.2" width="2.1" height=".7" fill="#c9b66a" opacity="0.1" transform="rotate(48.8 36.7 94.2)"/><rect x="7.8" y="110.2" width="2.2" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(13 7.8 110.2)"/><rect x="32.7" y="111.7" width="3.1" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(67.2 32.7 111.7)"/><rect x="15.4" y="104.6" width="2.7" height=".7" fill="#c9b66a" opacity="0.3" transform="rotate(150.9 15.4 104.6)"/><rect x="22.4" y="105.2" width="3.6" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(138.4 22.4 105.2)"/><rect x="22.1" y="113.1" width="2.5" height=".7" fill="#c9b66a" opacity="0.3" transform="rotate(66.4 22.1 113.1)"/><rect x="7.6" y="86.1" width="2.7" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(134.3 7.6 86.1)"/><rect x="28.3" y="99.5" width="2.7" height=".7" fill="#c9b66a" opacity="0.1" transform="rotate(157.5 28.3 99.5)"/><rect x="21.6" y="104.9" width="3.1" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(123.4 21.6 104.9)"/><rect x="14.8" y="120.3" width="2.2" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(119.2 14.8 120.3)"/><rect x="25.8" y="107.3" width="3.4" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(50.9 25.8 107.3)"/><rect x="24.9" y="110.2" width="3.5" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(21.1 24.9 110.2)"/><rect x="16.8" y="91.9" width="3.8" height=".7" fill="#c9b66a" opacity="0.3" transform="rotate(164.4 16.8 91.9)"/><rect x="3.7" y="110.7" width="2.6" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(71.9 3.7 110.7)"/><rect x="38" y="96.1" width="2.5" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(65.8 38 96.1)"/><rect x="14.3" y="110.6" width="2.8" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(101.5 14.3 110.6)"/><rect x="23.5" y="92.6" width="3.7" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(31.8 23.5 92.6)"/><rect x="21.1" y="84.7" width="2.6" height=".7" fill="#c9b66a" opacity="0.1" transform="rotate(92.8 21.1 84.7)"/><rect x="8" y="100.6" width="3.9" height=".7" fill="#c9b66a" opacity="0.2" transform="rotate(144.8 8 100.6)"/><rect x="0" y="296" width="390" height="30" fill="url(#s_hinoki)"/><rect x="171.4" y="299.7" width="126.7" height=".7" fill="#7d5a2c" opacity="0.2"/><rect x="238" y="300.2" width="138.9" height=".7" fill="#7d5a2c" opacity="0.2"/><rect x="30.4" y="315.1" width="122" height=".7" fill="#7d5a2c" opacity="0.3"/><rect x="57.2" y="304.6" width="124.2" height=".7" fill="#7d5a2c" opacity="0.3"/><rect x="118" y="318.6" width="77.2" height=".7" fill="#7d5a2c" opacity="0.4"/><rect x="152.8" y="316.2" width="99.1" height=".7" fill="#7d5a2c" opacity="0.3"/><rect x="300.2" y="317.1" width="85.2" height=".7" fill="#7d5a2c" opacity="0.4"/><rect x="278.7" y="316" width="128.6" height=".7" fill="#7d5a2c" opacity="0.4"/><rect x="315.2" y="322" width="110.4" height=".7" fill="#7d5a2c" opacity="0.3"/><rect x="260.8" y="317.2" width="86.4" height=".7" fill="#7d5a2c" opacity="0.3"/><rect x="239.4" y="301.9" width="149" height=".7" fill="#7d5a2c" opacity="0.2"/><rect x="51.5" y="302.5" width="86.7" height=".7" fill="#7d5a2c" opacity="0.2"/><rect x="0.7" y="324.2" width="73.9" height=".7" fill="#7d5a2c" opacity="0.2"/><rect x="251.6" y="315.5" width="59.7" height=".7" fill="#7d5a2c" opacity="0.2"/><rect x="184.4" y="310.4" width="140" height=".7" fill="#7d5a2c" opacity="0.2"/><rect x="44.6" y="300.9" width="63.9" height=".7" fill="#7d5a2c" opacity="0.2"/><rect x="188.2" y="317.4" width="64.6" height=".7" fill="#7d5a2c" opacity="0.2"/><rect x="40.4" y="305.6" width="123.3" height=".7" fill="#7d5a2c" opacity="0.2"/><rect x="266" y="312.8" width="92.7" height=".7" fill="#7d5a2c" opacity="0.2"/><rect x="300" y="322" width="77.6" height=".7" fill="#7d5a2c" opacity="0.3"/><rect x="148.9" y="323.8" width="64.3" height=".7" fill="#7d5a2c" opacity="0.2"/><rect x="260.5" y="323.6" width="82.3" height=".7" fill="#7d5a2c" opacity="0.3"/><rect x="76.1" y="311.9" width="148.9" height=".7" fill="#7d5a2c" opacity="0.3"/><rect x="-16.2" y="304.4" width="92" height=".7" fill="#7d5a2c" opacity="0.2"/><rect x="229.7" y="319.5" width="106.7" height=".7" fill="#7d5a2c" opacity="0.2"/><rect x="92.6" y="302.2" width="68.5" height=".7" fill="#7d5a2c" opacity="0.4"/><rect x="0" y="296" width="390" height="1.6" fill="#fff1cf" opacity=".85"/><rect x="0" y="326" width="390" height="60" fill="url(#s_front)"/><circle cx="300" cy="262" r="58" fill="url(#s_glow)" opacity=".7"/><rect x="286" y="236" width="28" height="56" fill="#ffe2a6"/><rect x="286" y="236" width="28" height="56" fill="none" stroke="#2c1e0f" stroke-width="2.4"/><rect x="299.2" y="236" width="1.6" height="56" fill="#2c1e0f"/><rect x="286" y="254" width="28" height="1.6" fill="#2c1e0f"/><rect x="286" y="273" width="28" height="1.6" fill="#2c1e0f"/><rect x="283" y="292" width="34" height="4" fill="#2c1e0f"/><rect x="283" y="232" width="34" height="4" fill="#2c1e0f"/><ellipse cx="170" cy="297" rx="17" ry="2.4" fill="#000" opacity=".28"/><path d="M163 240 L163 252 Q151 262 151 278 Q151 296 170 296 Q189 296 189 278 Q189 262 177 252 L177 240 Q170 237 163 240 Z" fill="url(#s_porc)"/><ellipse cx="170" cy="240" rx="7.4" ry="2" fill="#fbf9f3"/><ellipse cx="170" cy="240" rx="5" ry="1.2" fill="#8f8a7e"/><path d="M151.6 272 Q170 278 188.4 272" fill="none" stroke="#27468a" stroke-width="1.6"/><path d="M151 277 Q170 283 189 277" fill="none" stroke="#27468a" stroke-width=".9"/><ellipse cx="212" cy="297" rx="9" ry="1.6" fill="#000" opacity=".25"/><path d="M202 282 L205.5 296 L218.5 296 L222 282 Z" fill="url(#s_porc)"/><ellipse cx="212" cy="282" rx="10" ry="2.6" fill="#fdfcf8"/><ellipse cx="212" cy="282.3" rx="6.4" ry="1.5" fill="none" stroke="#27468a" stroke-width="1.1"/><ellipse cx="212" cy="282.4" rx="2.6" ry=".6" fill="#27468a"/><ellipse cx="238" cy="297" rx="9" ry="1.6" fill="#000" opacity=".25"/><path d="M228 282 L231.5 296 L244.5 296 L248 282 Z" fill="url(#s_porc)"/><ellipse cx="238" cy="282" rx="10" ry="2.6" fill="#fdfcf8"/><ellipse cx="238" cy="282.3" rx="6.4" ry="1.5" fill="none" stroke="#27468a" stroke-width="1.1"/><ellipse cx="238" cy="282.4" rx="2.6" ry=".6" fill="#27468a"/><ellipse cx="96" cy="297" rx="20" ry="2.2" fill="#000" opacity=".25"/><path d="M78 272 L114 272 L112 296 L80 296 Z" fill="#c99b58"/><path d="M78 272 L84 266 L120 266 L114 272 Z" fill="#f0d6a2"/><path d="M114 272 L120 266 L118 290 L112 296 Z" fill="#9c7440"/><path d="M82 270.6 L86 267.4 L116 267.4 L112 270.6 Z" fill="#e8f1f4" opacity=".75"/><rect width="390" height="844" fill="url(#s_shade)"/></svg></div></div>
+
+<!-- ロック画面（データはパスコードで暗号化して端末内に保存） -->
+<div id="lock">
+  <h2>酒ノート</h2>
+  <p id="lkMsg">パスコードを入力してください</p>
+  <button class="lbtn fid hidden" id="lkFid">Face IDで開く</button>
+  <div class="lkor hidden" id="lkOr">またはパスコード</div>
+  <input id="lkName" class="hidden" maxlength="10" placeholder="あなたの呼び名" autocomplete="off">
+  <input type="password" id="lkPass" inputmode="numeric" autocomplete="off" maxlength="12">
+  <input type="password" id="lkPass2" inputmode="numeric" autocomplete="off" maxlength="12" class="hidden" placeholder="もう一度">
+  <button class="lbtn" id="lkBtn">開く</button>
+  <div class="lerr" id="lkErr"></div>
+  <button class="lbtn fid hidden" id="lkRestore" style="margin-top:18px">控えから全部戻す（アイコンを追加し直したとき）</button>
+  <button class="reset" id="lkReset">パスコードを忘れた（全データを消して最初から）</button>
+</div>
+
+<header>
+  <div class="hd">
+    <h1>酒ノート</h1>
+    <div class="hd-btns">
+      <button class="share" id="syncBtn" onclick="syncBtn()">↻ 更新</button>
+      <button onclick="openSet()">設定</button>
+      <button onclick="lockNow()">ロック</button>
+    </div>
+  </div>
+  <div class="sync-st" id="syncSt"></div>
+  <input class="search" id="q" placeholder="銘柄・蔵元・産地・お店で探す" oninput="render()">
+  <div class="updbar hidden" id="updBar"><span>新しい版があります</span><button class="gold-btn" onclick="applyUpdate()">更新する</button></div>
+</header>
+
+<main>
+  <div class="hero">
+    <div class="hero-k" id="heroK"></div>
+    <div class="hero-t" id="heroT"></div>
+    <div class="hero-s" id="heroCount"></div>
+  </div>
+  <div class="ktabs" id="ktabs"></div>
+  <div class="ctl">
+    <div class="ctl-lab">並び替え</div>
+    <div class="pills" id="sortPills"></div>
+    <div class="date-row">
+      <span class="date-lab">記載日で並べる</span>
+      <button class="dbtn" id="dNew" onclick="sortDate(true)">新しい順</button>
+      <button class="dbtn" id="dOld" onclick="sortDate(false)">古い順</button>
+    </div>
+    <div class="ctl-row">
+      <select id="fWho" onchange="render()"></select>
+      <button class="dir" id="dirBtn" onclick="flipDir()">高い順 ↓</button>
+    </div>
+  </div>
+  <h3 id="hList"></h3>
+  <div id="list"></div>
+  <div class="addbar"><button onclick="openEdit()">＋ 記録を追加</button></div>
+</main>
+
+<!-- 詳細 -->
+<div class="overlay" id="ovDt">
+  <div class="sheet">
+    <div class="sh-head"><span id="dtTitle"></span><button onclick="closeOv('ovDt')">閉じる</button></div>
+    <div class="sh-body" id="dtBody"></div>
+  </div>
+</div>
+
+<!-- 写真の拡大 -->
+<div class="overlay" id="ovPhoto" onclick="closeOv('ovPhoto')"><img id="zoomImg" alt=""></div>
+
+<!-- 追加・編集 -->
+<div class="overlay" id="ovEdit">
+  <div class="sheet sheet-scenic" id="edSheet">
+    <div class="sheet-bg" id="editBg"></div>
+    <div class="sh-head"><span id="edTitle">記録</span><button onclick="closeOv('ovEdit')">閉じる</button></div>
+    <div class="sh-body frm">
+      <label class="phbox" id="phBox" for="phFile">
+        <span id="phEmpty"><span class="ic">📷</span><br><b>エチケットの写真を選ぶ</b><br><small>写真アプリから選ぶ／その場で撮る</small></span>
+        <img id="phPrev" class="hidden" alt="">
+      </label>
+      <input type="file" id="phFile" accept="image/*" class="hidden" onchange="onPick(this)">
+      <div class="sh-btns ph-btns">
+        <button class="pri" id="aiBtn" onclick="readLabel()">✨ 写真から自動入力</button>
+        <button onclick="pastePhoto()">貼り付け</button>
+        <button class="del hidden" id="phDelBtn" onclick="dropPhoto()">外す</button>
+      </div>
+      <div class="ainote" id="aiNote"></div>
+
+      <label>種類</label>
+      <div class="seg" id="e_kind"></div>
+      <label>銘柄・商品名</label>
+      <input id="e_name" placeholder="">
+      <div class="row2">
+        <div><label id="l_maker">生産者</label><input id="e_maker" list="makerList"></div>
+        <div><label>産地</label><input id="e_area" list="areaList"></div>
+      </div>
+      <div class="row2">
+        <div><label id="l_spec">品種・格付け</label><input id="e_spec"></div>
+        <div><label id="l_vintage">ヴィンテージ（年）</label><input id="e_vintage"></div>
+      </div>
+      <label>飲んだ場所（お店）</label>
+      <input id="e_place" list="placeList" placeholder="">
+      <div class="row2">
+        <div><label>記載日</label><input type="date" id="e_date"></div>
+        <div><label>価格</label><select id="e_ptype"><option>グラス</option><option>ボトル</option></select></div>
+      </div>
+      <label id="l_price">グラスの価格（円・任意）</label>
+      <input type="number" id="e_price" inputmode="numeric">
+      <div class="byline" id="e_by"></div>
+
+      <h3 style="margin-top:18px" id="e_scHead">評価（0.0〜5.0）</h3>
+      <div id="e_scores"></div>
+      <div class="sc-total"><span>総合（6項目の平均）</span><b class="num" id="e_total"></b></div>
+      <div class="other hidden" id="e_other"></div>
+      <label>メモ</label>
+      <textarea id="e_memo"></textarea>
+      <datalist id="areaList"></datalist><datalist id="makerList"></datalist><datalist id="placeList"></datalist>
+      <div class="sh-btns">
+        <button class="del" id="e_del" onclick="delItem()">削除</button>
+        <button class="pri" id="e_save" onclick="saveItem()">保存</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- みんなで共有（自動同期の設定） -->
+<div class="overlay" id="ovShare">
+  <div class="sheet">
+    <div class="sh-head"><span>みんなで共有</span><button onclick="closeOv('ovShare')">閉じる</button></div>
+    <div class="sh-body frm">
+      <div id="sy_off">
+        <p class="note">最初に1回だけ設定します。あとは開いたとき・保存したときに自動で全員の記録と写真がそろい、「↻ 更新」でいつでも最新にできます。</p>
+        <label>共有あいことば（全員同じもの・4文字以上）</label>
+        <input type="text" id="sy_word" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <h3>メンバーから「設定」が届いている場合</h3>
+        <div class="sh-btns"><button class="pri big" onclick="takeSetup()">📥 届いた設定を取り込む</button></div>
+        <p class="note">LINEで届いた「SAKESET:」で始まる文字を長押し→コピーしてから押してください（「ペースト」と出たら押す）。</p>
+        <textarea id="sy_in" class="hidden" style="min-height:80px;font-size:11px" placeholder="うまくいかないときは、ここに貼り付けてもう一度押す"></textarea>
+        <h3>最初の1人が設定する場合</h3>
+        <label>保管場所（GitHubの非公開リポジトリ）</label>
+        <input id="sy_repo" value="chuta555/note11-data" autocomplete="off">
+        <label>アクセス用のトークン（github_pat_ で始まる文字）</label>
+        <input type="password" id="sy_token" autocomplete="off">
+        <div class="sh-btns"><button class="pri" onclick="startSync()">設定して同期する</button></div>
+      </div>
+      <div id="sy_on">
+        <p class="note" id="sy_info"></p>
+        <div class="sh-btns"><button class="pri big" onclick="closeOv('ovShare');doSync(true)">↻ 今すぐ更新</button></div>
+        <h3>メンバーを追加する</h3>
+        <div class="sh-btns"><button class="pri" onclick="sendSetup()">📤 メンバーに設定を送る</button></div>
+        <p class="note">LINEで送ってください（何人にでも送れます）。中身はあいことばで鍵がかかっています。受け取った人は「共有」画面であいことばを入れ、「届いた設定を取り込む」を押すだけです。</p>
+        <h3>あいことばを決め直す</h3>
+        <label>新しい共有あいことば（4文字以上・入力した文字がそのまま見えます）</label>
+        <input type="text" id="sy_newword" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <div class="sh-btns"><button onclick="changeSyncWord()">このあいことばに変更する</button></div>
+        <p class="note">変更したら「メンバーに設定を送る」で全員に送り直してください。</p>
+        <div class="sh-btns" style="margin-top:24px"><button class="del" onclick="stopSync()">このiPhoneの同期をやめる</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 設定 -->
+<div class="overlay" id="ovSet">
+  <div class="sheet">
+    <div class="sh-head"><span>設定</span><button onclick="closeSet()">完了</button></div>
+    <div class="sh-body frm">
+      <label>あなたの呼び名（記載者・評価者として表示）</label>
+      <input id="s_me" maxlength="10">
+      <div class="sh-btns"><button class="pri" onclick="closeSet();openShare()">みんなで共有（同期・メンバーに設定を送る）</button></div>
+
+      <h3>ラベルの自動読み取り（AI）</h3>
+      <label>読み取りに使うAI</label>
+      <select id="s_aiprov" onchange="aiUI()">
+        <option value="">使わない（手入力）</option>
+        <option value="gemini">Google Gemini（無料枠あり）</option>
+        <option value="claude">Claude（有料・高精度）</option>
+      </select>
+      <div id="s_aiG" class="hidden">
+        <label>Gemini のAPIキー</label>
+        <input type="password" id="s_gkey" autocomplete="off">
+        <p class="note"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">▶ キーを無料で取得する（Google AI Studio）</a></p>
+      </div>
+      <div id="s_aiC" class="hidden">
+        <label>Claude のAPIキー（sk-ant- で始まる文字）</label>
+        <input type="password" id="s_ckey" autocomplete="off">
+        <p class="note"><a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">▶ キーを取得する（Claude Console・前払い制）</a></p>
+      </div>
+      <p class="note">写真は読み取りのときだけ、選んだAIに送られます。キーは共有メンバーにも自動で配られるので、設定は1人だけでかまいません。無料と有料の切り替えは、ここを選び直すだけです。</p>
+
+      <h3>評価の6項目</h3>
+      <label>名前を変えられます（変えると全員に反映されます）</label>
+      <div id="s_labels"></div>
+
+      <h3>このiPhoneの設定</h3>
+      <label>自動ロック（アプリを離れてから）</label>
+      <select id="s_lock"><option value="0">すぐ</option><option value="60">1分後</option><option value="300">5分後</option><option value="3600">1時間後</option></select>
+      <div class="sh-btns"><button id="s_fid" onclick="toggleFid()">Face IDで開けるようにする</button></div>
+      <p class="note" id="s_fidNote"></p>
+      <div class="sh-btns"><button onclick="changePass()">パスコードを変更</button></div>
+      <div class="sh-btns"><button onclick="openBackup()">控え（暗号化テキスト）</button></div>
+      <div class="sh-btns"><button onclick="openIcon()">ホーム画面のアイコンを変える</button></div>
+      <div class="sh-btns"><button onclick="checkUpdate(true)">アプリの更新を確認</button></div>
+      <p class="note">記録と写真はこのiPhoneの中に暗号化して保存しています。共有を設定した場合は、あいことばで暗号化したものだけをGitHubの非公開の保管場所に置きます。</p>
+      <div class="ver" id="s_ver"></div>
+    </div>
+  </div>
+</div>
+
+<!-- アイコンの変更 -->
+<div class="overlay" id="ovIcon">
+  <div class="sheet">
+    <div class="sh-head"><span>アイコンを変える</span><button onclick="closeOv('ovIcon')">閉じる</button></div>
+    <div class="sh-body frm">
+      <p class="note">好きなデザインを選んでください。</p>
+      <div class="icons" id="iconList"></div>
+      <div id="iconSteps" class="hidden">
+        <h3>変え方（iPhoneの決まりで、アイコンは置き直しが必要です）</h3>
+        <p class="note">① 先に「設定」→「控え」でコピーしておく<br>② 下のボタンでURLをコピーし、Safariに貼り付けて開く<br>③ Safariの共有ボタン→「ホーム画面に追加」<br>④ 新しいアイコンから開き、「控えから全部戻す」を押す（記録・共有設定が戻り、写真は自動で届きます）<br>⑤ 古いアイコンを削除し、Face IDを設定し直す</p>
+        <div class="sh-btns"><button onclick="openBackupFromIcon()">① 控えを開く</button><button class="pri" onclick="copyIconUrl()">② URLをコピー</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 控え -->
+<div class="overlay" id="ovBak">
+  <div class="sheet">
+    <div class="sh-head"><span>控え（暗号化テキスト）</span><button onclick="closeOv('ovBak')">閉じる</button></div>
+    <div class="sh-body frm">
+      <p class="note">機種変更やアイコンの置き直しのときに使います。中身はパスコードで暗号化されているので、パスコードを知らない人には読めません。（写真は控えに入りません。共有を設定していれば自動で戻ります）</p>
+      <textarea id="bakText" style="min-height:140px;font-size:11px"></textarea>
+      <div class="sh-btns">
+        <button onclick="copyText('bakText')">コピー</button>
+        <button class="pri" onclick="restoreBak()">貼り付けた控えで復元</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"><span id="toastMsg"></span><button id="toastBtn">元に戻す</button></div>
+
+<script>
+"use strict";
+const APP_VER = "1.0.0";
+/* ================= 暗号化ストレージ ================= */
+const SKEY = "sake_note_v1";          // 端末内の保存先（中身は暗号文のみ）
+const FKEY = "sake_note_fid_v1";
+const IDBN = "sake_note_ph";          // 写真（暗号文）の保存先
+const enc = new TextEncoder(), dec = new TextDecoder();
+const DEF_LABELS = ["香り","味わい","バランス","余韻","コスパ","また飲みたい"];
+const KINDS = ["ワイン","日本酒","その他"];
+const FIELDS = ["kind","name","maker","area","spec","vintage","place","date","by","ptype","price","memo","photo","at"];
+let KEY = null, SALT = null, PASS = null;
+function freshAi(){ return {prov:"", gkey:"", ckey:"", gmodel:"", cmodel:"", at:0}; }
+function freshDB(){ return {items:[], dels:{}, labels:DEF_LABELS.slice(), labelsAt:0, pk:"", pkAt:0, ai:freshAi(),
+  cfg:{lock:0, me:"", word:"", sync:null, lk:"", up:{}, gone:[]}}; }
+let db = freshDB();
+function normDB(d){
+  const f = freshDB();
+  d = Object.assign(f, d || {});
+  d.cfg = Object.assign(freshDB().cfg, d.cfg || {});
+  d.ai = Object.assign(freshAi(), d.ai || {});
+  if(!Array.isArray(d.labels) || d.labels.length !== 6) d.labels = DEF_LABELS.slice();
+  if(!Array.isArray(d.items)) d.items = [];
+  d.dels = d.dels || {}; d.cfg.up = d.cfg.up || {}; d.cfg.gone = d.cfg.gone || [];
+  return d;
+}
+
+const b64 = u => { const a = new Uint8Array(u); let s = ""; for(let i = 0; i < a.length; i += 8192) s += String.fromCharCode(...a.subarray(i, i + 8192)); return btoa(s); };
+const ub64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const rnd = n => crypto.getRandomValues(new Uint8Array(n));
+async function deriveKey(pass, salt){
+  const base = await crypto.subtle.importKey("raw", enc.encode(pass), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2", salt, iterations:250000, hash:"SHA-256"},
+    base, {name:"AES-GCM", length:256}, false, ["encrypt","decrypt"]);
+}
+async function sealWith(key, salt, obj, tag){
+  const iv = rnd(12);
+  const ct = await crypto.subtle.encrypt({name:"AES-GCM", iv}, key, enc.encode(JSON.stringify(obj)));
+  return JSON.stringify({v:1, t:tag, salt:b64(salt), iv:b64(iv), ct:b64(ct)});
+}
+async function openSealed(text, pass){
+  const o = JSON.parse(text);
+  const salt = ub64(o.salt);
+  const key = await deriveKey(pass, salt);
+  const pt = await crypto.subtle.decrypt({name:"AES-GCM", iv:ub64(o.iv)}, key, ub64(o.ct));
+  return {key, salt, tag:o.t, data: JSON.parse(dec.decode(pt))};
+}
+/* ランダムな鍵（写真用）でそのまま暗号化する */
+const rawKeys = {};
+async function rawKey(kb){ if(!rawKeys[kb]) rawKeys[kb] = await crypto.subtle.importKey("raw", ub64(kb), {name:"AES-GCM"}, false, ["encrypt","decrypt"]); return rawKeys[kb]; }
+async function encRaw(kb, str){ const iv = rnd(12); return {iv, ct:new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM", iv}, await rawKey(kb), enc.encode(str)))}; }
+async function decRaw(kb, iv, ct){ return dec.decode(await crypto.subtle.decrypt({name:"AES-GCM", iv}, await rawKey(kb), ct)); }
+
+let saving = Promise.resolve();
+function persist(){
+  if(!KEY) return;
+  saving = saving.then(async () => {
+    try{
+      const s = await sealWith(KEY, SALT, db, "db");
+      localStorage.setItem(SKEY, s);
+      if(localStorage.getItem(SKEY) !== s) throw 0;
+    }catch(e){ toast("⚠ 保存できませんでした"); }
+  });
+}
+
+/* ================= 写真（端末内：IndexedDBに暗号文で保存） ================= */
+let idb = null, phKeys = new Set(), thumbs = new Map();
+function idbOpen(){
+  return new Promise((res, rej) => {
+    if(idb) return res(idb);
+    const r = indexedDB.open(IDBN, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("ph");
+    r.onsuccess = () => { idb = r.result; res(idb); };
+    r.onerror = () => rej(r.error);
+  });
+}
+function idbDo(mode, fn){
+  return idbOpen().then(d => new Promise((res, rej) => {
+    const t = d.transaction("ph", mode), q = fn(t.objectStore("ph"));
+    t.oncomplete = () => res(q.result); t.onerror = t.onabort = () => rej(t.error);
+  }));
+}
+async function phLoadKeys(){ try{ phKeys = new Set(await idbDo("readonly", s => s.getAllKeys())); }catch(e){ phKeys = new Set(); } }
+async function phPut(id, full, thumb){
+  if(!db.cfg.lk){ db.cfg.lk = b64(rnd(32)); persist(); }
+  const e = await encRaw(db.cfg.lk, JSON.stringify({f:full, t:thumb}));
+  await idbDo("readwrite", s => s.put({iv:e.iv, ct:e.ct}, id));
+  phKeys.add(id); thumbs.set(id, thumb);
+}
+async function phGet(id){
+  if(!id || !phKeys.has(id) || !db.cfg.lk) return null;
+  try{
+    const r = await idbDo("readonly", s => s.get(id)); if(!r) throw 0;
+    const o = JSON.parse(await decRaw(db.cfg.lk, r.iv, r.ct));
+    thumbs.set(id, o.t); return o;
+  }catch(e){ phKeys.delete(id); return null; }      // 読めない写真は「持っていない」扱いにして受信し直す
+}
+async function phDel(id){ try{ await idbDo("readwrite", s => s.delete(id)); }catch(e){} phKeys.delete(id); thumbs.delete(id); }
+function loadImg(src){ return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error("img")); im.src = src; }); }
+function shrink(im, max, q){
+  const w = im.naturalWidth, h = im.naturalHeight, s = Math.min(1, max / Math.max(w, h));
+  const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w * s)); c.height = Math.max(1, Math.round(h * s));
+  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", q);
+}
+function blobToDataURL(b){ return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); }); }
+/* 一覧の小さな写真をあとから埋める */
+function fillThumbs(){
+  document.querySelectorAll(".thumb[data-ph]").forEach(el => {
+    const id = el.getAttribute("data-ph"); if(!id || el.firstElementChild) return;
+    const put = t => { if(t && el.isConnected && !el.firstElementChild){ el.textContent = ""; const im = document.createElement("img"); im.src = t; im.alt = ""; el.appendChild(im); } };
+    if(thumbs.has(id)) put(thumbs.get(id)); else if(phKeys.has(id)) phGet(id).then(o => put(o && o.t));
+  });
+}
+
+/* ================= ロック ================= */
+let lockMode = "open";   // open | new | change
+const $ = id => document.getElementById(id);
+const OVS = ["ovDt","ovEdit","ovShare","ovSet","ovBak","ovIcon","ovPhoto"];
+function showLock(mode){
+  lockMode = mode;
+  document.body.classList.add("locked");
+  $("lock").classList.remove("hidden");
+  $("lkPass").value = ""; $("lkPass2").value = ""; $("lkErr").textContent = "";
+  const isNew = mode !== "open";
+  $("lkPass2").classList.toggle("hidden", !isNew);
+  $("lkName").classList.toggle("hidden", mode !== "new");
+  $("lkReset").classList.toggle("hidden", mode !== "open");
+  $("lkRestore").classList.toggle("hidden", mode !== "new");
+  $("lkMsg").textContent = mode === "new" ? "呼び名とパスコード（6桁以上の数字）を決めてください。パスコードを忘れるとデータは戻せません。"
+                         : mode === "change" ? "新しいパスコードを入力してください"
+                         : "パスコードを入力してください";
+  $("lkBtn").textContent = isNew ? "決定" : "開く";
+  const fid = mode === "open" && !!localStorage.getItem(FKEY);
+  $("lkFid").classList.toggle("hidden", !fid); $("lkOr").classList.toggle("hidden", !fid);
+  if(fid) $("lkMsg").textContent = "Face IDで開けます";
+  if(!fid) setTimeout(() => $(mode === "new" ? "lkName" : "lkPass").focus(), 50);
+}
+async function afterOpen(){
+  $("lock").classList.add("hidden"); document.body.classList.remove("locked");
+  await phLoadKeys();
+  render(); setSt(""); doSync(false);
+}
+$("lkBtn").onclick = async () => {
+  const p = $("lkPass").value.trim();
+  if(lockMode === "open"){
+    if(!(await unlockWith(p))){ $("lkErr").textContent = "パスコードが違います"; $("lkPass").value = ""; }
+    return;
+  }
+  if(lockMode === "new" && !$("lkName").value.trim()){ $("lkErr").textContent = "呼び名を入れてください（例：やすまさ）"; return; }
+  if(!/^\d{6,12}$/.test(p)){ $("lkErr").textContent = "6〜12桁の数字にしてください"; return; }
+  if(p !== $("lkPass2").value.trim()){ $("lkErr").textContent = "2回の入力が一致しません"; return; }
+  if(lockMode === "new"){ db = freshDB(); db.cfg.me = $("lkName").value.trim(); }
+  SALT = rnd(16);
+  KEY = await deriveKey(p, SALT); PASS = p;
+  persist(); await saving;
+  if(lockMode === "change"){
+    $("lock").classList.add("hidden"); document.body.classList.remove("locked");
+    const had = !!localStorage.getItem(FKEY);
+    localStorage.removeItem(FKEY);
+    toast(had ? "パスコードを変更しました。Face IDは設定し直してください" : "パスコードを変更しました");
+    render(); return;
+  }
+  await afterOpen();
+};
+["lkName","lkPass","lkPass2"].forEach(id => $(id).addEventListener("keydown", e => { if(e.key === "Enter") $("lkBtn").click(); }));
+/* アイコンを追加し直した（＝中身が空になった）ときに、控え1つで記録・設定・同期まで全部戻す */
+$("lkRestore").onclick = async () => {
+  let t = "";
+  try{ t = (await navigator.clipboard.readText()).trim(); }catch(e){}
+  if(!/"ct"\s*:/.test(t)) t = (prompt("「控え（暗号化テキスト）」を貼り付けてください") || "").trim();
+  if(!t) return;
+  const p = prompt("その控えを作ったときのパスコードを入力してください"); if(p === null) return;
+  try{
+    const r = await openSealed(t, p.trim());
+    if(r.tag && r.tag !== "db") throw 0;
+    KEY = r.key; SALT = r.salt; PASS = p.trim(); db = normDB(r.data);
+    db.cfg.up = {};                                   // 写真はこの端末に無いので、共有から受け取り直す
+    persist(); await saving;
+    await afterOpen();
+    alert("元に戻しました（" + db.items.length + "本）。\n写真は共有の保管場所から自動で届きます。\nFace IDは「設定」→「Face IDで開けるようにする」でもう一度設定してください。");
+  }catch(e){ alert("戻せませんでした。控えの文字が全部コピーされているか、パスコードが合っているか確認してください。"); }
+};
+$("lkReset").onclick = () => {
+  if(!confirm("このiPhoneに保存されている記録と写真をすべて消して、最初からやり直します。よろしいですか？")) return;
+  if(!confirm("本当に消去しますか？元には戻せません。")) return;
+  localStorage.removeItem(SKEY); localStorage.removeItem(FKEY);
+  try{ if(idb){ idb.close(); idb = null; } const r = indexedDB.deleteDatabase(IDBN); r.onsuccess = r.onerror = r.onblocked = () => location.reload(); }
+  catch(e){ location.reload(); }
+};
+function lockNow(){
+  KEY = null; PASS = null; db = freshDB(); thumbs = new Map(); phKeys = new Set(); edPhoto = null;
+  OVS.forEach(closeOv);
+  $("list").innerHTML = ""; $("q").value = ""; $("dtBody").innerHTML = ""; $("zoomImg").removeAttribute("src"); $("phPrev").removeAttribute("src");
+  ["sy_word","sy_token","sy_newword","sy_in","s_gkey","s_ckey"].forEach(id => { $(id).value = ""; }); setSt("");
+  showLock("open");
+}
+async function unlockWith(p){
+  try{
+    const r = await openSealed(localStorage.getItem(SKEY), p);
+    KEY = r.key; SALT = r.salt; PASS = p; db = normDB(r.data);
+    await afterOpen();
+    return true;
+  }catch(e){ return false; }
+}
+
+/* ================= Face ID（パスキー＋PRF） ================= */
+let fidPending = null;
+async function prfGet(credId, prfSalt){
+  const a = await navigator.credentials.get({publicKey:{
+    challenge: rnd(32), allowCredentials:[{type:"public-key", id:credId}],
+    userVerification:"required", timeout:60000,
+    extensions:{prf:{eval:{first:prfSalt}}}}});
+  const r = a.getClientExtensionResults();
+  if(!r.prf || !r.prf.results || !r.prf.results.first) throw new Error("noprf");
+  return r.prf.results.first;
+}
+async function prfKey(out){ return crypto.subtle.importKey("raw", new Uint8Array(out).slice(0,32), {name:"AES-GCM"}, false, ["encrypt","decrypt"]); }
+async function saveFid(credId, prfSalt, out){
+  const k = await prfKey(out), iv = rnd(12);
+  const ct = await crypto.subtle.encrypt({name:"AES-GCM", iv}, k, enc.encode(PASS));
+  localStorage.setItem(FKEY, JSON.stringify({v:1, cred:b64(credId), salt:b64(prfSalt), iv:b64(iv), ct:b64(ct)}));
+}
+function fidUI(){
+  const on = !!localStorage.getItem(FKEY);
+  $("s_fid").textContent = fidPending ? "もう一度Face IDで確認して完了" : on ? "Face IDを解除" : "Face IDで開けるようにする";
+  $("s_fidNote").textContent = fidPending ? "登録の仕上げです。ボタンを押してFace IDで確認してください。"
+    : on ? "Face IDで開けます。使えないときはパスコードで開けます。" : "";
+}
+async function toggleFid(){
+  if(!KEY || !PASS){ toast("一度パスコードで開き直してから設定してください"); return; }
+  if(fidPending){
+    try{ const out = await prfGet(fidPending.id, fidPending.salt); await saveFid(fidPending.id, fidPending.salt, out);
+         fidPending = null; fidUI(); toast("Face IDで開けるようになりました"); }
+    catch(e){ toast("Face IDの確認ができませんでした"); }
+    return;
+  }
+  if(localStorage.getItem(FKEY)){
+    if(!confirm("Face IDでの解除をやめて、パスコードだけにしますか？")) return;
+    localStorage.removeItem(FKEY); fidUI(); toast("Face IDを解除しました"); return;
+  }
+  if(!window.PublicKeyCredential){ alert("この画面ではFace IDを使えません。iPhoneのホーム画面のアイコンから開いて設定してください。"); return; }
+  const prfSalt = rnd(32);
+  try{
+    const c = await navigator.credentials.create({publicKey:{
+      rp:{name:"酒ノート"},
+      user:{id: rnd(16), name:"酒ノート", displayName:"酒ノート"},
+      challenge: rnd(32),
+      pubKeyCredParams:[{type:"public-key", alg:-7},{type:"public-key", alg:-257}],
+      authenticatorSelection:{authenticatorAttachment:"platform", residentKey:"preferred", userVerification:"required"},
+      timeout:60000, extensions:{prf:{eval:{first:prfSalt}}}}});
+    const ext = c.getClientExtensionResults();
+    if(ext.prf && ext.prf.results && ext.prf.results.first){
+      await saveFid(c.rawId, prfSalt, ext.prf.results.first); fidUI(); toast("Face IDで開けるようになりました"); return;
+    }
+    if(ext.prf && ext.prf.enabled === false){ alert("このiPhoneではFace IDでの暗号化に対応していないため、設定できませんでした。"); return; }
+    try{ const out = await prfGet(c.rawId, prfSalt); await saveFid(c.rawId, prfSalt, out); fidUI(); toast("Face IDで開けるようになりました"); }
+    catch(e){ fidPending = {id:c.rawId, salt:prfSalt}; fidUI(); }
+  }catch(e){
+    alert(e && e.name === "NotAllowedError" ? "Face IDの登録がキャンセルされました。" : "Face IDを設定できませんでした（" + (e && e.name || "エラー") + "）");
+  }
+}
+$("lkFid").onclick = async () => {
+  $("lkErr").textContent = "";
+  try{
+    const f = JSON.parse(localStorage.getItem(FKEY));
+    const out = await prfGet(ub64(f.cred), ub64(f.salt));
+    const pt = await crypto.subtle.decrypt({name:"AES-GCM", iv:ub64(f.iv)}, await prfKey(out), ub64(f.ct));
+    if(!(await unlockWith(dec.decode(pt)))) throw new Error("bad");
+  }catch(e){
+    $("lkErr").textContent = (e && e.name === "NotAllowedError") ? "Face IDがキャンセルされました。パスコードでも開けます" : "Face IDで開けませんでした。パスコードで開いてください";
+  }
+};
+function changePass(){ closeOv("ovSet"); showLock("change"); }
+let hiddenAt = 0, picking = 0;
+window.addEventListener("pagehide", () => document.body.classList.add("shield"));
+window.addEventListener("pageshow", () => { if(document.visibilityState === "visible" && KEY) document.body.classList.remove("shield"); });
+document.addEventListener("visibilitychange", () => {
+  if(document.visibilityState === "hidden"){ hiddenAt = Date.now(); document.body.classList.add("shield"); }
+  else{
+    document.body.classList.remove("shield");
+    /* 写真を選んでいる最中（写真アプリ・カメラに切り替わる）はロックしない */
+    const choosing = picking && Date.now() - picking < 180000;
+    picking = 0;
+    if(KEY && !choosing && hiddenAt && Date.now() - hiddenAt >= (Number(db.cfg.lock) || 0) * 1000) lockNow();
+    else if(KEY) doSync(false);
+    checkUpdate(false);
+  }
+});
+
+/* ================= 計算 ================= */
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const r1 = v => (Math.round(v * 10) / 10).toFixed(1);
+const r2 = v => (Math.round(v * 100) / 100).toFixed(2);
+/* 総合点の色：3.00以下は青系、4.00以上は赤系 */
+function totCls(v){ if(v === null || v === undefined) return ""; const r = Math.round(v * 100) / 100; return r <= 3 ? " lo" : r >= 4 ? " hi" : ""; }
+const avg = a => a.length ? a.reduce((x,y) => x + y, 0) / a.length : null;
+function raters(h){ return Object.keys(h.rt || {}); }
+/* who="" なら評価者の平均、名前ならその人の評価 */
+function itemScore(h, i, who){
+  const names = who ? (h.rt[who] ? [who] : []) : raters(h);
+  return avg(names.map(n => Number(h.rt[n].s[i])));
+}
+function totalScore(h, who){
+  const names = who ? (h.rt[who] ? [who] : []) : raters(h);
+  return avg(names.map(n => avg(h.rt[n].s.map(Number))));
+}
+function fmtDate(s){ if(!s) return ""; const [y,m,d] = s.split("-"); return y + "/" + Number(m) + "/" + Number(d); }
+function today(){ const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); }
+function uid(p){ return (p || "s") + Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+function yen(v){ return "¥" + Number(v).toLocaleString("ja-JP"); }
+function allRaters(){ const s = new Set(); db.items.forEach(h => raters(h).forEach(n => s.add(n))); if(db.cfg.me) s.add(db.cfg.me); return [...s]; }
+function kindCls(k){ return k === "ワイン" ? " wine" : k === "日本酒" ? " sake" : " etc"; }
+function kindMark(k){ return k === "ワイン" ? "葡" : k === "日本酒" ? "酒" : "他"; }
+
+/* ================= 一覧 ================= */
+let sortKey = "total", sortDesc = true;   // total | 0..5 | date | name | price
+let kindTab = "";                         // "" | ワイン | 日本酒 | その他
+function sortOptions(){ return [["total","総合"], ["date","記載日"], ...db.labels.map((l,i) => [String(i), l]), ["price","価格"], ["name","名前"]]; }
+function sortDate(desc){ sortKey = "date"; sortDesc = desc; render(); }
+function setSort(k){
+  if(sortKey === k) sortDesc = !sortDesc;
+  else{ sortKey = k; sortDesc = k !== "name"; }
+  render();
+}
+function flipDir(){ sortDesc = !sortDesc; render(); }
+function setTab(k){ kindTab = k; document.body.classList.toggle("sake", k === "日本酒"); render(); }
+function render(){
+  if(!KEY) return;
+  $("ktabs").innerHTML = [["","すべて"],["ワイン","ワイン"],["日本酒","日本酒"],["その他","その他"]].map(([k,l]) =>
+    '<button class="ktab' + (kindTab === k ? ' on' : '') + '" onclick="setTab(\'' + k + '\')">' + l + '</button>').join("");
+  const sake = kindTab === "日本酒";
+  $("heroK").textContent = sake ? "NIHONSHU" : kindTab === "ワイン" ? "WINE CELLAR" : "OUR GLASSES";
+  $("heroT").innerHTML = sake ? "一献の余韻を、<br>書きとめる。" : "今宵の一杯を、<br>記憶に。";
+
+  $("sortPills").innerHTML = sortOptions().map(([k,l]) =>
+    '<button class="pill' + (sortKey === k ? ' on' : '') + '" onclick="setSort(\'' + k + '\')">' + esc(l) + '</button>').join("");
+  const noRank = sortKey === "name" || sortKey === "date" || sortKey === "price";
+  $("dNew").classList.toggle("on", sortKey === "date" && sortDesc);
+  $("dOld").classList.toggle("on", sortKey === "date" && !sortDesc);
+  $("dirBtn").textContent = sortKey === "name" ? (sortDesc ? "ん→あ ↑" : "あ→ん ↓") : sortKey === "date" ? (sortDesc ? "新しい順 ↓" : "古い順 ↑") : (sortDesc ? "高い順 ↓" : "低い順 ↑");
+
+  const rs = allRaters(), whoSel = $("fWho").value;
+  $("fWho").innerHTML = '<option value="">' + (rs.length > 1 ? 'みんなの平均' : 'みんなの評価') + '</option>' +
+    rs.map(n => '<option value="' + esc(n) + '">' + esc(n) + 'の評価</option>').join("");
+  $("fWho").value = rs.includes(whoSel) ? whoSel : "";
+  const who = $("fWho").value, q = $("q").value.trim().toLowerCase();
+
+  let list = db.items.filter(h => (!kindTab || h.kind === kindTab) &&
+    (!q || [h.name, h.maker, h.area, h.spec, h.place, h.vintage, h.by, h.memo].join(" ").toLowerCase().includes(q)));
+  const val = h => sortKey === "total" ? totalScore(h, who) : sortKey === "date" ? (h.date || null) : sortKey === "name" ? (h.name || "")
+    : sortKey === "price" ? (h.price ? Number(h.price) : null) : itemScore(h, Number(sortKey), who);
+  list.sort((a,b) => {
+    const va = val(a), vb = val(b);
+    if(va === null && vb !== null) return 1; if(vb === null && va !== null) return -1;   // 未入力は最後
+    let c = sortKey === "name" ? String(va).localeCompare(String(vb), "ja") : (va < vb ? -1 : va > vb ? 1 : 0);
+    if(sortDesc) c = -c;
+    return c || ((totalScore(b, who) ?? -1) - (totalScore(a, who) ?? -1)) || ((b.at || 0) - (a.at || 0));
+  });
+
+  const isItem = /^[0-5]$/.test(sortKey);
+  const label = isItem ? db.labels[Number(sortKey)] : "総合";
+  $("hList").textContent = db.items.length ? list.length + "本（" + (sortOptions().find(o => o[0] === sortKey)[1]) + "で並び替え）" : "";
+  $("list").innerHTML = list.length ? list.map((h, idx) => {
+    const sc = isItem ? itemScore(h, Number(sortKey), who) : totalScore(h, who);
+    const rk = noRank ? "" : String(idx + 1);
+    const l1 = [h.maker, h.area, h.vintage].filter(Boolean).join("・");
+    const l2 = [h.date ? fmtDate(h.date) : "", h.place, h.price ? (h.ptype || "グラス") + " " + yen(h.price) : ""].filter(Boolean).join("　");
+    return '<button class="hcard" onclick="openDt(\'' + h.id + '\')">' +
+      (rk ? '<span class="rank num' + (idx < 3 && sc !== null ? ' r' + (idx+1) : '') + '">' + rk + '</span>' : '') +
+      '<span class="thumb"' + (h.photo ? ' data-ph="' + esc(h.photo) + '"' : '') + '>' + kindMark(h.kind) + '</span>' +
+      '<span class="hmain"><div class="hname">' + esc(h.name) + '</div>' +
+        '<div class="hsub"><span class="tag' + kindCls(h.kind) + '">' + esc(h.kind || "その他") + '</span>' + esc(l1) + '</div>' +
+        (l2 ? '<div class="hsub">' + esc(l2) + '</div>' : '') +
+        '<div class="bars">' + db.labels.map((l,i) => { const v = itemScore(h, i, who);
+          return '<div class="bar' + (String(i) === sortKey ? ' hl' : '') + '"><i style="width:' + (v === null ? 0 : v / 5 * 100) + '%"></i></div>'; }).join("") + '</div>' +
+      '</span>' +
+      '<span class="hscore"><b class="num' + (isItem ? '' : totCls(sc)) + '">' + (sc === null ? '－' : isItem ? r1(sc) : r2(sc)) + '</b><small>' + esc(label) + '</small></span>' +
+    '</button>';
+  }).join("") : '<div class="empty">' + (db.items.length ? '条件に合う記録はありません' : 'まだ記録がありません。「＋ 記録を追加」から、最初の一杯を登録してください') + '</div>';
+
+  const rsN = allRaters().length, n = kindTab ? db.items.filter(h => h.kind === kindTab).length : db.items.length;
+  $("heroCount").textContent = db.items.length ? n + "本の記録" + (rsN > 1 ? "　・　" + rsN + "人で記録" : "") : "最初の一杯を登録しましょう";
+  const opts = k => [...new Set(db.items.map(h => h[k]).filter(Boolean))].map(a => '<option>' + esc(a) + '</option>').join("");
+  $("areaList").innerHTML = opts("area"); $("makerList").innerHTML = opts("maker"); $("placeList").innerHTML = opts("place");
+  fillThumbs();
+}
+
+/* ================= レーダーチャート ================= */
+const COLS = ["#e8607f", "#6fa8dc", "#5fbf8f", "#b48ad8", "#e2b25a", "#5fc4cf", "#e08a5a", "#9aa7b8"];
+function radarSVG(h){
+  const W = 390, H = 320, cx = W/2, cy = H/2 + 4, R = 92, n = 6;
+  const pt = (i, v) => { const a = -Math.PI/2 + i * 2*Math.PI/n; return [cx + Math.cos(a) * R * v / 5, cy + Math.sin(a) * R * v / 5]; };
+  let s = '<svg class="radar" viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">';
+  s += '<rect x="' + (cx - R - 26) + '" y="' + (cy - R - 22) + '" width="' + (2*R + 52) + '" height="' + (2*R + 44) + '" rx="22" fill="rgba(255,255,255,0.035)" stroke="rgba(255,255,255,0.07)"/>';
+  for(let k = 1; k <= 5; k++){
+    s += '<polygon points="' + [...Array(n).keys()].map(i => pt(i, k).join(",")).join(" ") + '" fill="none" stroke="#4c515b" stroke-width="' + (k === 5 ? 3 : 1.6) + '" stroke-linejoin="round"/>';
+  }
+  for(let i = 0; i < n; i++){ const [x,y] = pt(i, 5); s += '<line x1="' + cx + '" y1="' + cy + '" x2="' + x + '" y2="' + y + '" stroke="#4c515b" stroke-width="1.6"/>'; }
+  const names = raters(h);
+  const ordered = names.includes(db.cfg.me) ? [db.cfg.me, ...names.filter(x => x !== db.cfg.me)] : names;
+  const many = ordered.length > 2;
+  ordered.forEach((nm, j) => {
+    const sc = h.rt[nm].s.map(Number), c = COLS[j % COLS.length];
+    s += '<polygon points="' + sc.map((v,i) => pt(i, v).join(",")).join(" ") + '" fill="' + c + '" fill-opacity="' + (many ? .12 : ordered.length > 1 ? .22 : .3) + '" stroke="' + c + '" stroke-width="' + (many ? 3.2 : 5) + '" stroke-linejoin="round"/>';
+  });
+  ordered.forEach((nm, j) => {
+    const c = COLS[j % COLS.length];
+    h.rt[nm].s.map(Number).forEach((v,i) => { const [x,y] = pt(i, v); s += '<circle cx="' + x + '" cy="' + y + '" r="' + (many ? 4.6 : 6.5) + '" fill="' + c + '" stroke="#1d2026" stroke-width="2.2"/>'; });
+  });
+  db.labels.forEach((l, i) => {
+    const [x,y] = pt(i, 6.6), v = itemScore(h, i, "");
+    const anchor = Math.abs(x - cx) < 5 ? "middle" : x > cx ? "start" : "end";
+    const dy = i === 0 ? -4 : i === 3 ? 10 : 2;
+    const xx = anchor === "start" ? x - 8 : anchor === "end" ? x + 8 : x;
+    s += '<text x="' + xx + '" y="' + (y + dy) + '" font-size="12" font-weight="700" text-anchor="' + anchor + '" fill="#ece6db">' + esc(l) + '</text>';
+    if(v !== null) s += '<text x="' + xx + '" y="' + (y + dy + 14) + '" font-size="11" text-anchor="' + anchor + '" fill="#cfae74">' + r1(v) + '</text>';
+  });
+  s += '</svg>';
+  const leg = ordered.length > 1 ? '<div class="legend" style="flex-wrap:wrap">' + ordered.map((nm,j) => '<span><i style="background:' + COLS[j % COLS.length] + '"></i>' + esc(nm) + '</span>').join("") + '</div>' : '';
+  return s + leg;
+}
+
+/* ================= 詳細 ================= */
+let dtId = null;
+function openDt(id){
+  const h = db.items.find(x => x.id === id); if(!h) return;
+  dtId = id;
+  const names = raters(h), tot = totalScore(h, ""), sake = h.kind === "日本酒";
+  const kv = (k, v) => v ? '<div class="dt-kv"><span>' + k + '</span><span>' + esc(v) + '</span></div>' : '';
+  $("dtTitle").textContent = h.name;
+  $("dtBody").innerHTML =
+    (h.photo ? '<img class="dt-photo hidden" id="dtPhoto" alt="" onclick="zoomPhoto()">' : '') +
+    '<div class="dt-total"><b class="num' + totCls(tot) + '">' + (tot === null ? '－' : r2(tot)) + '</b><small>総合' + (names.length > 1 ? '（' + names.length + '人の平均）' : '') + '</small></div>' +
+    (names.length ? radarSVG(h) : '<div class="empty">まだ評価がありません</div>') +
+    db.labels.map((l,i) => { const v = itemScore(h, i, "");
+      return '<div class="dt-row"><span>' + esc(l) + '</span><span class="v num">' + (v === null ? '－' : r1(v)) +
+        (names.length > 1 ? '<small>' + names.map(n => esc(n) + ' ' + r1(Number(h.rt[n].s[i]))).join("・") + '</small>' : '') + '</span></div>'; }).join("") +
+    (names.length > 1 ? '<div class="dt-row"><span>総合</span><span class="v num">' + r2(tot) + '<small>' + names.map(n => esc(n) + ' ' + r2(totalScore(h, n))).join("・") + '</small></span></div>' : '') +
+    '<div style="margin-top:14px">' +
+      kv("種類", h.kind) + kv(sake ? "蔵元" : "生産者", h.maker) + kv("産地", h.area) + kv(sake ? "特定名称など" : "品種・格付け", h.spec) +
+      kv(sake ? "製造年・BY" : "ヴィンテージ", h.vintage) + kv("飲んだ場所", h.place) +
+      kv("価格", h.price ? (h.ptype || "グラス") + "　" + yen(h.price) : "") + kv("記載者", h.by) + kv("記載日", fmtDate(h.date)) +
+    '</div>' +
+    (h.memo ? '<div class="dt-memo">' + esc(h.memo) + '</div>' : '') +
+    '<div class="sh-btns"><button class="pri" onclick="openEdit(\'' + h.id + '\')">編集・自分の評価</button></div>';
+  $("ovDt").classList.add("show");
+  if(h.photo) phGet(h.photo).then(o => { const im = $("dtPhoto"); if(o && im && dtId === id){ im.src = o.f; im.classList.remove("hidden"); } });
+}
+function zoomPhoto(){ const s = $("dtPhoto") && $("dtPhoto").src; if(!s) return; $("zoomImg").src = s; $("ovPhoto").classList.add("show"); }
+
+/* ================= 追加・編集 ================= */
+let editId = null, edScores = [], edKind = "ワイン", edPhoto = null, edOldPhoto = "";
+function setKind(k){
+  edKind = k;
+  $("e_kind").innerHTML = KINDS.map(x => '<button type="button" class="' + (x === k ? 'on' : '') + '" onclick="setKind(\'' + x + '\')">' + x + '</button>').join("");
+  const sake = k === "日本酒";
+  $("edSheet").classList.toggle("sake", sake);
+  $("l_maker").textContent = sake ? "蔵元" : k === "ワイン" ? "生産者（ワイナリー）" : "製造元";
+  $("l_spec").textContent = sake ? "特定名称・精米歩合など" : k === "ワイン" ? "品種・格付け" : "種類・特徴";
+  $("l_vintage").textContent = sake ? "製造年・BY（任意）" : "ヴィンテージ（年）";
+  $("e_name").placeholder = sake ? "例：〇〇 純米大吟醸" : k === "ワイン" ? "例：Château 〇〇" : "";
+}
+function priceLab(){ $("l_price").textContent = $("e_ptype").value + "の価格（円・任意）"; }
+$("e_ptype").addEventListener("change", priceLab);
+function showPhoto(){
+  const has = !!edPhoto;
+  $("phEmpty").classList.toggle("hidden", has); $("phPrev").classList.toggle("hidden", !has);
+  $("phBox").classList.toggle("has", has); $("phDelBtn").classList.toggle("hidden", !has);
+  if(has) $("phPrev").src = edPhoto.full; else $("phPrev").removeAttribute("src");
+  $("aiBtn").classList.toggle("hidden", !aiOn());
+  $("aiNote").textContent = aiOn() ? "" : "自動入力を使うには「設定」→「ラベルの自動読み取り」でAIのキーを入れてください。";
+}
+function openEdit(id){
+  editId = id || null;
+  const h = id ? db.items.find(x => x.id === id) : {kind: kindTab || "ワイン", name:"", maker:"", area:"", spec:"", vintage:"", place:"", date:today(), by:db.cfg.me, ptype:"グラス", price:"", memo:"", photo:"", rt:{}};
+  const me = db.cfg.me;
+  edScores = h.rt && h.rt[me] ? h.rt[me].s.map(Number) : [3,3,3,3,3,3];
+  $("edTitle").textContent = id ? "記録を編集" : "記録を追加";
+  setKind(KINDS.includes(h.kind) ? h.kind : "その他");
+  $("e_name").value = h.name || ""; $("e_maker").value = h.maker || ""; $("e_area").value = h.area || ""; $("e_spec").value = h.spec || "";
+  $("e_vintage").value = h.vintage || ""; $("e_place").value = h.place || ""; $("e_date").value = h.date || today();
+  $("e_ptype").value = h.ptype || "グラス"; $("e_price").value = h.price || ""; $("e_memo").value = h.memo || ""; priceLab();
+  $("e_by").textContent = "記載者：" + (h.by || me);
+  $("e_scHead").textContent = me + "の評価（0.0〜5.0）";
+  $("e_scores").innerHTML = db.labels.map((l,i) =>
+    '<div class="sc"><div class="sc-top"><span>' + esc(l) + '</span><b class="num" id="e_v' + i + '"></b></div>' +
+    '<div class="sc-row"><button type="button" onclick="stepSc(' + i + ',-0.1)">−</button>' +
+    '<input type="range" min="0" max="5" step="0.1" id="e_r' + i + '" oninput="setSc(' + i + ',this.value)">' +
+    '<button type="button" onclick="stepSc(' + i + ',0.1)">＋</button></div></div>').join("");
+  edScores.forEach((v,i) => setSc(i, v));
+  const others = raters(h).filter(n => n !== me);
+  $("e_other").classList.toggle("hidden", !others.length);
+  $("e_other").innerHTML = others.map(n => esc(n) + "の評価：" + h.rt[n].s.map((v,i) => esc(db.labels[i]) + " " + r1(Number(v))).join("／") + "（総合 " + r2(totalScore(h, n)) + "）").join("<br>");
+  $("e_del").classList.toggle("hidden", !id);
+  edPhoto = null; edOldPhoto = h.photo || ""; $("phFile").value = ""; showPhoto();
+  if(h.photo) phGet(h.photo).then(o => { if(o && editId === id && !edPhoto){ edPhoto = {id:h.photo, full:o.f, thumb:o.t, isNew:false}; showPhoto(); } });
+  closeOv("ovDt");
+  $("ovEdit").classList.add("show");
+  $("ovEdit").querySelector(".sh-body").scrollTop = 0;
+}
+function setSc(i, v){
+  v = Math.max(0, Math.min(5, Math.round(Number(v) * 10) / 10));
+  edScores[i] = v; $("e_r" + i).value = v; $("e_v" + i).textContent = v.toFixed(1);
+  const et = avg(edScores); $("e_total").textContent = r2(et); $("e_total").className = "num" + totCls(et);
+}
+function stepSc(i, d){ setSc(i, edScores[i] + d); }
+
+/* ---- 写真の窓口 ---- */
+$("phBox").addEventListener("click", () => { picking = Date.now(); });
+async function takeImage(src){
+  try{
+    const im = await loadImg(src);
+    edPhoto = {id:uid("p"), full:shrink(im, 1100, .78), thumb:shrink(im, 220, .72), isNew:true};
+    showPhoto();
+    if(aiOn()) readLabel();
+  }catch(e){ alert("この写真は読み込めませんでした。別の写真でお試しください。"); }
+}
+async function onPick(inp){
+  picking = 0;
+  const f = inp.files && inp.files[0]; if(!f) return;
+  try{ await takeImage(await blobToDataURL(f)); }catch(e){ alert("写真を読み込めませんでした。"); }
+  inp.value = "";
+}
+async function pastePhoto(){
+  try{
+    const items = await navigator.clipboard.read();
+    for(const it of items){ const t = it.types.find(x => x.startsWith("image/")); if(t){ await takeImage(await blobToDataURL(await it.getType(t))); return; } }
+    alert("コピーされた画像が見つかりません。写真アプリで写真を長押し→「コピー」してから押してください。");
+  }catch(e){ alert("貼り付けできませんでした。上の枠を押して、写真アプリから選んでください。"); }
+}
+function dropPhoto(){ edPhoto = null; showPhoto(); }
+
+async function saveItem(){
+  const name = $("e_name").value.trim();
+  if(!name){ alert("銘柄・商品名を入れてください"); $("e_name").focus(); return; }
+  $("e_save").disabled = true;
+  try{
+    const now = Date.now();
+    let photo = edPhoto ? edPhoto.id : "";
+    if(edPhoto && edPhoto.isNew){
+      try{ await phPut(edPhoto.id, edPhoto.full, edPhoto.thumb); edPhoto.isNew = false; }
+      catch(e){ alert("写真を保存できませんでした（iPhoneの空き容量を確認してください）。写真なしで保存します。"); photo = ""; }
+    }
+    if(edOldPhoto && edOldPhoto !== photo){ db.cfg.gone.push(edOldPhoto); phDel(edOldPhoto); }
+    const v = {kind:edKind, name, maker:$("e_maker").value.trim(), area:$("e_area").value.trim(), spec:$("e_spec").value.trim(),
+               vintage:$("e_vintage").value.trim(), place:$("e_place").value.trim(), date:$("e_date").value || today(),
+               ptype:$("e_ptype").value, price:$("e_price").value ? Number($("e_price").value) : "", memo:$("e_memo").value.trim(), photo, at:now};
+    let h;
+    if(editId){ h = db.items.find(x => x.id === editId); Object.assign(h, v); if(!h.by) h.by = db.cfg.me; }
+    else{ h = Object.assign({id:uid("s"), rt:{}, by:db.cfg.me}, v); db.items.push(h); }
+    h.rt[db.cfg.me] = {s: edScores.slice(), at:now};
+    persist(); closeOv("ovEdit"); render(); toast("保存しました"); syncSoon();
+  }finally{ $("e_save").disabled = false; }
+}
+function delItem(){
+  if(!confirm("この記録を削除しますか？（共有している全員から消えます）")) return;
+  const idx = db.items.findIndex(x => x.id === editId); if(idx < 0) return;
+  const [gone] = db.items.splice(idx, 1);
+  db.dels[gone.id] = Date.now();
+  persist(); closeOv("ovEdit"); render();
+  /* 「元に戻す」の間は写真を残し、時間が過ぎてから片づける */
+  const tm = setTimeout(() => { if(gone.photo && KEY && !db.items.some(x => x.photo === gone.photo)){ db.cfg.gone.push(gone.photo); phDel(gone.photo); persist(); } syncSoon(); }, 6500);
+  toast("削除しました", () => { clearTimeout(tm); db.items.splice(idx, 0, gone); delete db.dels[gone.id]; gone.at = Date.now(); persist(); render(); syncSoon(); });
+}
+
+/* ================= ラベルの自動読み取り（AI） ================= */
+const AI_PROMPT = "この画像は、日本酒・ワインなどお酒のラベル（エチケット）の写真です。ラベルから読み取れる内容を、次のキーを持つJSONオブジェクト1つだけで返してください。説明文は不要です。\n" +
+  "kind: 「日本酒」「ワイン」「その他」のいずれか\n" +
+  "name: 銘柄・商品名（ラベルの表記のまま。ワインは原語表記）\n" +
+  "maker: 蔵元・酒造会社、または生産者・ワイナリー\n" +
+  "area: 産地（日本酒は都道府県。ワインは国と地方、例「フランス・ブルゴーニュ」）\n" +
+  "spec: 日本酒は特定名称・精米歩合・酒米・生酒などの種別、ワインは品種・格付け・色（赤/白/泡など）\n" +
+  "vintage: ヴィンテージや製造年（数字。なければ空）\n" +
+  "ラベルに書かれていない項目は、銘柄から確実に分かる蔵元・産地だけ補ってよく、それ以外は推測せず空文字 \"\" にしてください。値はすべて文字列にしてください。";
+function aiKey(){ return db.ai.prov === "gemini" ? db.ai.gkey : db.ai.prov === "claude" ? db.ai.ckey : ""; }
+function aiOn(){ return !!aiKey(); }
+function aiFail(status, provider){
+  const e = new Error(status === 401 || status === 403 || status === 400 ? "key" : status === 429 ? "limit" : status === 529 || status >= 500 ? "busy" : "http" + status);
+  e.provider = provider; return e;
+}
+async function findGemini(){
+  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", {headers:{"x-goog-api-key":db.ai.gkey}, referrerPolicy:"no-referrer"});
+  if(!r.ok) return "";
+  const ms = ((await r.json()).models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent"))
+    .map(m => m.name.replace(/^models\//, "")).filter(n => /^gemini-[\d.]+-flash/.test(n) && !/image|tts|live|audio|preview|exp|lite|thinking/.test(n));
+  const ver = n => parseFloat((n.match(/^gemini-([\d.]+)/) || [])[1]) || 0;
+  ms.sort((a,b) => ver(b) - ver(a) || a.length - b.length);
+  return ms[0] || "";
+}
+async function askGemini(img, retried){
+  const model = db.ai.gmodel || "gemini-flash-latest";
+  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
+    method:"POST", referrerPolicy:"no-referrer", headers:{"x-goog-api-key":db.ai.gkey, "Content-Type":"application/json"},
+    body: JSON.stringify({contents:[{parts:[{inline_data:{mime_type:"image/jpeg", data:img}}, {text:AI_PROMPT}]}],
+      generationConfig:{response_mime_type:"application/json", temperature:0}})});
+  if(r.status === 404 && !retried){ const m = await findGemini(); if(m && m !== model){ db.ai.gmodel = m; persist(); return askGemini(img, true); } }
+  if(!r.ok) throw aiFail(r.status, "gemini");
+  const j = await r.json();
+  return (((j.candidates || [])[0] || {}).content || {}).parts ? j.candidates[0].content.parts.map(p => p.text || "").join("") : "";
+}
+async function findClaude(){
+  const r = await fetch("https://api.anthropic.com/v1/models?limit=100", {referrerPolicy:"no-referrer",
+    headers:{"x-api-key":db.ai.ckey, "anthropic-version":"2023-06-01", "anthropic-dangerous-direct-browser-access":"true"}});
+  if(!r.ok) return "";
+  const ids = ((await r.json()).data || []).map(m => m.id);
+  return ids.find(i => /haiku/.test(i)) || ids.find(i => /sonnet/.test(i)) || "";
+}
+async function askClaude(img, retried){
+  const model = db.ai.cmodel || "claude-haiku-5-5";
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method:"POST", referrerPolicy:"no-referrer",
+    headers:{"x-api-key":db.ai.ckey, "anthropic-version":"2023-06-01", "content-type":"application/json", "anthropic-dangerous-direct-browser-access":"true"},
+    body: JSON.stringify({model, max_tokens:700, messages:[{role:"user", content:[
+      {type:"image", source:{type:"base64", media_type:"image/jpeg", data:img}}, {type:"text", text:AI_PROMPT}]}]})});
+  if(r.status === 404 && !retried){ const m = await findClaude(); if(m && m !== model){ db.ai.cmodel = m; persist(); return askClaude(img, true); } }
+  if(!r.ok) throw aiFail(r.status, "claude");
+  const j = await r.json();
+  return (j.content || []).filter(c => c.type === "text").map(c => c.text).join("");
+}
+function parseLabel(t){
+  const m = String(t || "").match(/\{[\s\S]*\}/); if(!m) throw new Error("parse");
+  let o = JSON.parse(m[0]); if(Array.isArray(o)) o = o[0];
+  return o || {};
+}
+let aiBusy = false;
+async function readLabel(){
+  if(aiBusy) return;
+  if(!edPhoto){ toast("先に写真を選んでください"); return; }
+  if(!aiOn()){ alert("自動入力を使うには「設定」→「ラベルの自動読み取り」でAIのキーを入れてください。"); return; }
+  aiBusy = true; const photoId = edPhoto.id;
+  $("aiBtn").disabled = true; $("aiBtn").textContent = "読み取り中…"; $("aiNote").textContent = "ラベルを読み取っています…";
+  try{
+    const img = edPhoto.full.split(",")[1];
+    const o = parseLabel(db.ai.prov === "claude" ? await askClaude(img) : await askGemini(img));
+    if(!edPhoto || edPhoto.id !== photoId || !$("ovEdit").classList.contains("show")) return;
+    const s = v => (v === null || v === undefined) ? "" : String(v).trim();
+    let n = 0;
+    if(KINDS.includes(s(o.kind))) setKind(s(o.kind));
+    [["name","e_name"],["maker","e_maker"],["area","e_area"],["spec","e_spec"],["vintage","e_vintage"]].forEach(([k, id]) => { if(s(o[k])){ $(id).value = s(o[k]); n++; } });
+    $("aiNote").textContent = n ? "✓ 自動で書き込みました。内容を確認して、違うところは直してください。" : "ラベルから読み取れる文字が見つかりませんでした。手で入力してください。";
+  }catch(e){
+    const who = e.provider === "claude" ? "Claude" : "Gemini";
+    $("aiNote").textContent = e.message === "key" ? "読み取れませんでした：" + who + "のキーが無効です。「設定」で確認してください。"
+      : e.message === "limit" ? "読み取れませんでした：" + who + "の利用上限に達しています。少し待つか、「設定」で別のAIに切り替えてください。"
+      : e.message === "busy" ? "読み取れませんでした：AIが混み合っています。少し待ってもう一度押してください。"
+      : e.message === "parse" ? "ラベルをうまく読み取れませんでした。明るい場所で正面から撮った写真でお試しください。"
+      : "読み取れませんでした（電波を確認してください）。手入力もできます。";
+  }finally{ aiBusy = false; $("aiBtn").disabled = false; $("aiBtn").textContent = "✨ 写真から自動入力"; }
+}
+
+/* ================= 自動同期（GitHubの非公開リポジトリに暗号文だけを置く） =================
+   置くのは「共有あいことば」で暗号化した文字だけ。GitHubにも中身は読めない。
+   記録は sake.json、写真は1枚ずつ p/<写真ID>.json（記録の中に入っている写真用の鍵で暗号化）。 */
+const SY_PATH = "sake.json";
+let syncing = null, syncTimer = null, wordKey = null;     // wordKey: {salt, word, key}
+const syOn = () => !!(db.cfg.sync && db.cfg.sync.token && db.cfg.sync.repo && db.cfg.word);
+function setSt(t, err){ $("syncSt").textContent = t; $("syncSt").classList.toggle("err", !!err); }
+function u8b64(str){ return b64(enc.encode(str)); }
+function b64u8(s){ return dec.decode(ub64(s)); }
+async function keyFor(saltB64){
+  if(wordKey && wordKey.salt === saltB64 && wordKey.word === db.cfg.word) return wordKey.key;
+  const key = await deriveKey(db.cfg.word, ub64(saltB64));
+  wordKey = {salt:saltB64, word:db.cfg.word, key}; return key;
+}
+async function gh(method, path, body){
+  return fetch("https://api.github.com/repos/" + db.cfg.sync.repo + "/contents/" + path + (method === "GET" ? "?t=" + Date.now() : ""), {
+    method, cache:"no-store", referrerPolicy:"no-referrer",
+    headers:{"Authorization":"Bearer " + db.cfg.sync.token, "Accept":"application/vnd.github+json", "X-GitHub-Api-Version":"2022-11-28"},
+    body: body ? JSON.stringify(body) : undefined});
+}
+function payloadOf(){ return {items:db.items, dels:db.dels, labels:db.labels, labelsAt:db.labelsAt, pk:db.pk, pkAt:db.pkAt, ai:db.ai}; }
+/* 並び順の違いを無視して中身が同じか比べる */
+function canon(p){
+  const srt = o => o && typeof o === "object" && !Array.isArray(o) ? Object.keys(o).sort().reduce((a,k) => (a[k] = srt(o[k]), a), {}) : Array.isArray(o) ? o.map(srt) : o;
+  return JSON.stringify(srt({items:(p.items || []).slice().sort((a,b) => a.id < b.id ? -1 : 1), dels:p.dels || {}, labels:p.labels || [], labelsAt:p.labelsAt || 0,
+    pk:p.pk || "", pkAt:p.pkAt || 0, ai:Object.assign(freshAi(), p.ai || {})}));
+}
+async function pullOnce(){
+  const r = await gh("GET", SY_PATH);
+  if(r.status === 404){
+    /* 保管場所そのものが見つからないのか、まだ空なのかを見分ける */
+    const rr = await fetch("https://api.github.com/repos/" + db.cfg.sync.repo, {cache:"no-store", referrerPolicy:"no-referrer",
+      headers:{"Authorization":"Bearer " + db.cfg.sync.token, "Accept":"application/vnd.github+json"}});
+    if(rr.status === 404 || rr.status === 401 || rr.status === 403) throw new Error("auth");
+    return {sha:null, salt:null, changed:false, needPush:true};
+  }
+  if(r.status === 401 || r.status === 403) throw new Error("auth");
+  if(!r.ok) throw new Error("net" + r.status);
+  const j = await r.json();
+  const o = JSON.parse(b64u8(j.content.replace(/\s/g, "")));
+  const key = await keyFor(o.salt);
+  let data;
+  try{ data = JSON.parse(dec.decode(await crypto.subtle.decrypt({name:"AES-GCM", iv:ub64(o.iv)}, key, ub64(o.ct)))); }
+  catch(e){ throw new Error("word"); }
+  const before = canon(payloadOf());
+  mergeIn(data);
+  const after = canon(payloadOf());
+  return {sha:j.sha, salt:o.salt, changed: before !== after, needPush: after !== canon(data)};
+}
+async function pushOnce(sha, saltB64){
+  saltB64 = saltB64 || b64(rnd(16));
+  const key = await keyFor(saltB64), iv = rnd(12);
+  const ct = await crypto.subtle.encrypt({name:"AES-GCM", iv}, key, enc.encode(JSON.stringify(payloadOf())));
+  const content = u8b64(JSON.stringify({v:1, salt:saltB64, iv:b64(iv), ct:b64(ct)}));
+  const r = await gh("PUT", SY_PATH, Object.assign({message:"update", content}, sha ? {sha} : {}));
+  if(r.status === 409 || r.status === 422) return false;      // ほかの人が先に書いた → 取り直し
+  if(r.status === 401 || r.status === 403 || r.status === 404) throw new Error("auth");
+  if(!r.ok) throw new Error("net" + r.status);
+  return true;
+}
+/* 写真の送受信：持っていない写真を受け取り、まだ送っていない写真を送る */
+async function syncPhotos(){
+  if(!syOn() || !db.pk) return;
+  let dirty = false;
+  for(const id of db.cfg.gone.slice()){
+    if(db.items.some(x => x.photo === id)){ db.cfg.gone = db.cfg.gone.filter(x => x !== id); dirty = true; continue; }
+    const r = await gh("GET", "p/" + id + ".json");
+    if(r.ok){ const j = await r.json(); await gh("DELETE", "p/" + id + ".json", {message:"remove", sha:j.sha}); }
+    if(r.ok || r.status === 404){ db.cfg.gone = db.cfg.gone.filter(x => x !== id); dirty = true; }
+  }
+  const ids = [...new Set(db.items.map(x => x.photo).filter(Boolean))];
+  const want = ids.filter(id => !phKeys.has(id)), send = ids.filter(id => phKeys.has(id) && !db.cfg.up[id]);
+  let k = 0;
+  for(const id of want){
+    setSt("写真を受け取っています… " + (++k) + "/" + want.length);
+    try{
+      const r = await gh("GET", "p/" + id + ".json");
+      if(r.status === 401 || r.status === 403) throw new Error("auth");
+      if(!r.ok) continue;                                   // まだ相手が送り終えていない
+      const o = JSON.parse(b64u8((await r.json()).content.replace(/\s/g, "")));
+      const d = JSON.parse(await decRaw(db.pk, ub64(o.iv), ub64(o.ct)));
+      await phPut(id, d.f, shrink(await loadImg(d.f), 220, .72));
+      db.cfg.up[id] = 1; dirty = true; fillThumbs();
+      if(dtId && $("ovDt").classList.contains("show")){ const h = db.items.find(x => x.id === dtId); if(h && h.photo === id) openDt(dtId); }
+    }catch(e){ if(e.message === "auth") throw e; }
+  }
+  k = 0;
+  for(const id of send){
+    setSt("写真を送っています… " + (++k) + "/" + send.length);
+    const o = await phGet(id); if(!o) continue;
+    const e = await encRaw(db.pk, JSON.stringify({f:o.f}));
+    const r = await gh("PUT", "p/" + id + ".json", {message:"photo", content:u8b64(JSON.stringify({v:1, iv:b64(e.iv), ct:b64(e.ct)}))});
+    if(r.status === 401 || r.status === 403) throw new Error("auth");
+    if(r.ok || r.status === 422 || r.status === 409){ db.cfg.up[id] = 1; dirty = true; }
+  }
+  if(dirty) persist();
+}
+/* 取ってきて合わせる → 違いがあれば書き戻す。競合したら最大3回やり直す */
+function doSync(manual){
+  if(!syOn()){ if(manual) openShare(); return Promise.resolve(); }
+  if(syncing) return syncing;
+  setSt("更新中…");
+  syncing = (async () => {
+    try{
+      if(!db.pk){ db.pk = b64(rnd(32)); db.pkAt = Date.now(); }
+      for(let n = 0; n < 3; n++){
+        const st = await pullOnce();
+        if(st.changed){ persist(); render(); if(dtId && $("ovDt").classList.contains("show")) openDt(dtId); }
+        if(!st.needPush && st.sha) break;
+        if(await pushOnce(st.sha, st.salt)) break;
+      }
+      persist();
+      await syncPhotos();
+      const t = new Date();
+      setSt("最新です（" + t.getHours() + ":" + String(t.getMinutes()).padStart(2,"0") + "）");
+      if(manual) toast("最新の状態になりました");
+    }catch(e){
+      const m = e.message === "auth" ? "同期できません：保管場所かトークンが違うか、期限切れです" : e.message === "word" ? "同期できません：あいことばがメンバーと違います" : "同期できません（電波を確認してください）";
+      setSt(m, true); if(manual) alert(m);
+    }finally{ syncing = null; }
+  })();
+  return syncing;
+}
+function syncBtn(){ syOn() ? doSync(true) : openShare(); }
+function syncSoon(){ if(!syOn()) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => doSync(false), 800); }
+
+function openShare(){
+  const on = syOn();
+  $("sy_off").classList.toggle("hidden", on); $("sy_on").classList.toggle("hidden", !on);
+  $("sy_word").value = ""; $("sy_token").value = ""; $("sy_in").value = ""; $("sy_in").classList.add("hidden");
+  if(on) $("sy_info").textContent = "自動で同期しています（保管場所：" + db.cfg.sync.repo + "）。";
+  $("ovShare").classList.add("show");
+}
+function needWord(){
+  const w = $("sy_word").value;
+  if(w.length < 4){ alert("共有あいことば（4文字以上）を入れてください"); $("sy_word").focus(); return null; }
+  return w;
+}
+async function startSync(){
+  const w = needWord(); if(!w) return;
+  const repo = $("sy_repo").value.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\/$/, ""), token = $("sy_token").value.trim();
+  if(!/^[\w.-]+\/[\w.-]+$/.test(repo)){ alert("保管場所は「chuta555/note11-data」の形で入れてください"); return; }
+  if(token.length < 20){ alert("トークンを貼り付けてください"); return; }
+  await applySync(w, repo, token);
+}
+async function applySync(w, repo, token){
+  const old = {word:db.cfg.word, sync:db.cfg.sync, up:db.cfg.up};
+  db.cfg.word = w; db.cfg.sync = {repo, token}; db.cfg.up = {}; wordKey = null;
+  closeOv("ovShare");
+  await doSync(false);
+  if($("syncSt").classList.contains("err")){ alert($("syncSt").textContent + "\n設定を確認してください。"); db.cfg.word = old.word; db.cfg.sync = old.sync; db.cfg.up = old.up; setSt(""); openShare(); return; }
+  persist(); toast("同期を始めました");
+}
+async function sendSetup(){
+  const salt = rnd(16), key = await deriveKey(db.cfg.word, salt);
+  const text = "SAKESET:" + btoa(await sealWith(key, salt, {repo:db.cfg.sync.repo, token:db.cfg.sync.token}, "setup"));
+  try{ if(navigator.share){ await navigator.share({text}); return; } }catch(e){ if(e && e.name === "AbortError") return; }
+  if(navigator.clipboard) navigator.clipboard.writeText(text).then(() => alert("コピーしました。LINEのトークに貼り付けて送ってください。"));
+}
+/* あいことばの入力ゆれ（全角／半角・前後の空白）を吸収して試す */
+function wordVariants(w){
+  const half = x => x.normalize("NFKC");
+  const full = x => x.replace(/[!-~]/g, c => String.fromCharCode(c.charCodeAt(0) + 0xFEE0)).replace(/ /g, "\u3000");
+  return [...new Set([w, w.trim(), half(w), half(w).trim(), full(w.trim()), full(half(w).trim())])].filter(v => v.length >= 1);
+}
+async function takeSetup(){
+  const w = needWord(); if(!w) return;
+  let t = $("sy_in").value.trim();
+  if(!t){ try{ t = (await navigator.clipboard.readText()).trim(); }catch(e){ t = ""; } }
+  t = t.replace(/\s+/g, "");
+  const m = t.match(/SAKESET:([A-Za-z0-9+/=]+)/);
+  if(!m){ $("sy_in").classList.remove("hidden"); alert("コピーされた設定が見つかりません。LINEで「SAKESET:」で始まるメッセージを長押し→「コピー」してから、もう一度押してください。\n（うまくいかないときは、下に出た欄に貼り付けてから押してください）"); return; }
+  let sealed;
+  try{ sealed = atob(m[1]); const o = JSON.parse(sealed); if(!o.salt || !o.iv || !o.ct) throw 0; }
+  catch(e){ $("sy_in").classList.remove("hidden"); alert("コピーした文字が途中で切れているようです。LINEのメッセージを長押し→「コピー」で、メッセージ全体をコピーし直してください。"); return; }
+  setSt("確認中…");
+  for(const v of wordVariants(w)){
+    try{
+      const r = await openSealed(sealed, v);
+      if(r.tag !== "setup") continue;
+      setSt("");
+      await applySync(v, r.data.repo, r.data.token);
+      return;
+    }catch(e){}
+  }
+  setSt("");
+  alert("あいことばが一致しませんでした。\n大文字／小文字、ひらがな／カタカナ、数字の打ち間違いがないか、設定を送ってくれた人に確認してください。");
+}
+async function changeSyncWord(){
+  const nw = $("sy_newword").value.trim();
+  if(nw.length < 4){ alert("新しいあいことばを4文字以上で入れてください"); return; }
+  if(!confirm("あいことばを「" + nw + "」に変更します。よろしいですか？\n変更後は、メンバー全員に設定を送り直す必要があります。")) return;
+  await doSync(false);                                   // 今のあいことばで最新をそろえてから
+  if($("syncSt").classList.contains("err")){ alert("今の状態を確認できませんでした。電波を確認してもう一度お試しください。"); return; }
+  const oldWord = db.cfg.word;
+  try{
+    for(let n = 0; n < 3; n++){
+      const r = await gh("GET", SY_PATH); let sha = null;
+      if(r.ok){ sha = (await r.json()).sha; } else if(r.status !== 404){ throw new Error("net"); }
+      db.cfg.word = nw; wordKey = null;
+      if(await pushOnce(sha, b64(rnd(16)))) { persist(); $("sy_newword").value = ""; setSt("最新です（あいことば変更済み）"); alert("あいことばを変更しました。\n続けて「メンバーに設定を送る」で全員に送り直してください。"); return; }
+      db.cfg.word = oldWord; wordKey = null; await doSync(false);
+    }
+    throw new Error("conflict");
+  }catch(e){ db.cfg.word = oldWord; wordKey = null; alert("変更できませんでした。もう一度お試しください。"); }
+}
+function stopSync(){
+  if(!confirm("このiPhoneの自動同期をやめますか？（記録はこのiPhoneに残ります）")) return;
+  db.cfg.sync = null; persist(); setSt(""); closeOv("ovShare"); toast("同期をやめました");
+}
+
+function mergeIn(p){
+  Object.entries(p.dels || {}).forEach(([id, t]) => { db.dels[id] = Math.max(db.dels[id] || 0, t); });
+  (p.items || []).forEach(o => {
+    if(db.dels[o.id] && db.dels[o.id] >= (o.at || 0)) return;
+    const h = db.items.find(x => x.id === o.id);
+    if(!h){ db.items.push(JSON.parse(JSON.stringify(o))); return; }
+    if((o.at || 0) > (h.at || 0)){
+      if(h.photo && h.photo !== o.photo) phDel(h.photo);            // 写真が差し替えられた
+      FIELDS.forEach(k => h[k] = o[k]);
+    }
+    h.rt = h.rt || {};
+    Object.entries(o.rt || {}).forEach(([n, r]) => { if(!h.rt[n] || (r.at || 0) > (h.rt[n].at || 0)) h.rt[n] = r; });
+  });
+  db.items = db.items.filter(h => { const gone = db.dels[h.id] && db.dels[h.id] >= (h.at || 0); if(gone && h.photo) phDel(h.photo); return !gone; });
+  if((p.labelsAt || 0) > (db.labelsAt || 0) && Array.isArray(p.labels) && p.labels.length === 6){ db.labels = p.labels.slice(); db.labelsAt = p.labelsAt; }
+  if(p.ai && (p.ai.at || 0) > (db.ai.at || 0)) db.ai = Object.assign(freshAi(), p.ai);
+  /* 写真用の鍵は、先に作られたほうに全員がそろえる */
+  if(p.pk && p.pk !== db.pk && (p.pkAt || 0) <= (db.pkAt || Infinity)){ db.pk = p.pk; db.pkAt = p.pkAt || 0; db.cfg.up = {}; }
+}
+
+/* ================= 設定・控え ================= */
+function aiUI(){
+  const v = $("s_aiprov").value;
+  $("s_aiG").classList.toggle("hidden", v !== "gemini"); $("s_aiC").classList.toggle("hidden", v !== "claude");
+}
+function openSet(){
+  fidPending = null; fidUI();
+  $("s_me").value = db.cfg.me; $("s_lock").value = String(db.cfg.lock);
+  $("s_labels").innerHTML = db.labels.map((l,i) => '<input id="s_l' + i + '" value="' + esc(l) + '" maxlength="8" style="margin-bottom:6px">').join("");
+  $("s_aiprov").value = db.ai.prov || ""; $("s_gkey").value = db.ai.gkey || ""; $("s_ckey").value = db.ai.ckey || ""; aiUI();
+  $("s_ver").textContent = "酒ノート  ver " + APP_VER;
+  $("ovSet").classList.add("show");
+}
+function closeSet(){
+  if(!KEY){ closeOv("ovSet"); return; }
+  const me = $("s_me").value.trim();
+  if(me && me !== db.cfg.me){
+    if(confirm("呼び名を「" + db.cfg.me + "」から「" + me + "」に変えます。これまでの自分の評価と記載者名も新しい呼び名に付け替えますか？")){
+      const now = Date.now();
+      db.items.forEach(h => {
+        if(h.rt[db.cfg.me] && !h.rt[me]){ h.rt[me] = h.rt[db.cfg.me]; h.rt[me].at = now; delete h.rt[db.cfg.me]; h.at = now; }
+        if(h.by === db.cfg.me){ h.by = me; h.at = now; }
+      });
+    }
+    db.cfg.me = me;
+  }
+  const labs = db.labels.map((l,i) => $("s_l" + i).value.trim() || l);
+  if(labs.join("|") !== db.labels.join("|")){ db.labels = labs; db.labelsAt = Date.now(); }
+  const prov = $("s_aiprov").value, gkey = $("s_gkey").value.trim(), ckey = $("s_ckey").value.trim();
+  if(prov !== db.ai.prov || gkey !== db.ai.gkey || ckey !== db.ai.ckey){
+    db.ai = {prov, gkey, ckey, gmodel: gkey === db.ai.gkey ? db.ai.gmodel : "", cmodel: ckey === db.ai.ckey ? db.ai.cmodel : "", at:Date.now()};
+  }
+  db.cfg.lock = Number($("s_lock").value);
+  persist(); closeOv("ovSet"); render(); syncSoon();
+}
+async function openBackup(){ await saving; $("bakText").value = localStorage.getItem(SKEY) || ""; closeOv("ovSet"); $("ovBak").classList.add("show"); }
+function copyText(id){
+  const ta = $(id); ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
+  let ok = false; try{ ok = document.execCommand("copy"); }catch(e){}
+  if(!ok && navigator.clipboard) navigator.clipboard.writeText(ta.value).then(() => toast("コピーしました"));
+  else toast(ok ? "コピーしました" : "長押しで全選択→コピーしてください");
+}
+async function restoreBak(){
+  const t = $("bakText").value.trim();
+  const p = prompt("この控えを作ったときのパスコードを入力してください"); if(p === null) return;
+  try{
+    const r = await openSealed(t, p);
+    if(r.tag && r.tag !== "db") throw 0;
+    if(!confirm("現在のデータを、控えの " + (r.data.items || []).length + " 本で置き換えます。よろしいですか？")) return;
+    KEY = r.key; SALT = r.salt; PASS = p; localStorage.removeItem(FKEY); db = normDB(r.data);
+    persist(); closeOv("ovBak"); render(); toast("復元しました"); doSync(false);
+  }catch(e){ alert("復元できませんでした（控えかパスコードが違います）"); }
+}
+
+/* ================= アイコンの変更 ================= */
+const ICONS = [["gold","酒（金）"],["wine","ワイングラス"],["sake","徳利とお猪口"]];
+const curIcon = (/[?&]icon=(wine|sake|gold)\b/.exec(location.search) || [])[1] || "gold";
+let pickIcon = curIcon;
+function openIcon(){ pickIcon = curIcon; drawIcons(); $("iconSteps").classList.add("hidden"); closeOv("ovSet"); $("ovIcon").classList.add("show"); }
+function drawIcons(){
+  $("iconList").innerHTML = ICONS.map(([k,l]) => '<button class="' + (k === pickIcon ? 'on' : '') + '" onclick="chooseIcon(\'' + k + '\')"><img src="icon-' + k + '.png" alt="">' + l + (k === curIcon ? "（いま）" : "") + '</button>').join("");
+}
+function chooseIcon(k){ pickIcon = k; drawIcons(); $("iconSteps").classList.toggle("hidden", k === curIcon); }
+function iconUrl(){ return location.origin + location.pathname + "?icon=" + pickIcon; }
+function copyIconUrl(){
+  const u = iconUrl();
+  if(navigator.clipboard) navigator.clipboard.writeText(u).then(() => alert("URLをコピーしました。\nSafariを開いて、アドレス欄に貼り付けて開いてください。"), () => prompt("このURLをコピーして、Safariで開いてください", u));
+  else prompt("このURLをコピーして、Safariで開いてください", u);
+}
+function openBackupFromIcon(){ closeOv("ovIcon"); openBackup(); }
+
+/* ================= 自動アップデート（GitHubの新しい版を見つけたら読み込み直す） ================= */
+let newVer = "";
+async function checkUpdate(manual){
+  if(!/^https?:$/.test(location.protocol)){ if(manual) toast("このファイルは手元で開いているため確認できません"); return; }
+  try{
+    const r = await fetch("version.json?t=" + Date.now(), {cache:"no-store"});
+    if(!r.ok) throw 0;
+    const j = await r.json();
+    if(j.v && j.v !== APP_VER){
+      newVer = j.v;
+      let tried = "";
+      try{ tried = sessionStorage.getItem("sake_upd") || ""; }catch(e){}
+      if(!KEY && tried !== j.v){ try{ sessionStorage.setItem("sake_upd", j.v); }catch(e){} applyUpdate(); return; }   // ロック中なら、そのまま新しい版へ
+      $("updBar").classList.remove("hidden");
+      if(manual) toast("新しい版（" + j.v + "）があります");
+    }else if(manual) toast("最新版です（ver " + APP_VER + "）");
+  }catch(e){ if(manual) toast("確認できませんでした（電波を確認してください）"); }
+}
+function applyUpdate(){ const u = new URL(location.href); u.searchParams.set("v", newVer || String(Date.now())); location.replace(u.toString()); }
+
+function closeOv(id){ $(id).classList.remove("show"); }
+OVS.forEach(id => $(id).addEventListener("click", e => {
+  if(e.target.id === id){ id === "ovSet" ? closeSet() : closeOv(id); }
+}));
+
+/* ================= トースト ================= */
+let tTimer = null, tUndo = null;
+function toast(msg, undo){
+  $("toastMsg").textContent = msg; tUndo = undo || null;
+  $("toastBtn").classList.toggle("hidden", !undo);
+  $("toast").classList.add("show");
+  clearTimeout(tTimer); tTimer = setTimeout(() => { $("toast").classList.remove("show"); tUndo = null; }, undo ? 6000 : 2400);
+}
+$("toastBtn").onclick = () => { if(tUndo){ tUndo(); tUndo = null; } $("toast").classList.remove("show"); toast("元に戻しました"); };
+
+/* 追加・編集の画面にも、背景のイラストを薄く敷く（種類で切り替わる） */
+(function(){
+  document.querySelectorAll("#scene .bgl").forEach(l => { const c = l.cloneNode(true); $("editBg").appendChild(c); });
+})();
+
+/* ================= 起動 ================= */
+if(!window.crypto || !crypto.subtle){
+  document.body.innerHTML = '<p style="padding:30px;color:#fff">このブラウザでは暗号化が使えないため起動できません。Safariで開いてください。</p>';
+}else{
+  showLock(localStorage.getItem(SKEY) ? "open" : "new");
+  checkUpdate(false);
+}
+</script>
+</body>
+</html>
