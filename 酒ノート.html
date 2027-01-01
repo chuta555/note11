@@ -441,7 +441,7 @@ header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
     <div class="ctl-lab">並び替え</div>
     <div class="pills" id="sortPills"></div>
     <div class="date-row">
-      <span class="date-lab">記載日で並べる</span>
+      <span class="date-lab">日付で並べる</span>
       <button class="dbtn" id="dNew" onclick="sortDate(true)">新しい順</button>
       <button class="dbtn" id="dOld" onclick="sortDate(false)">古い順</button>
     </div>
@@ -513,11 +513,13 @@ header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
       <label>飲んだ場所（お店）</label>
       <input id="e_place" list="placeList" placeholder="">
       <div class="row2">
-        <div><label>記載日</label><input type="date" id="e_date"></div>
-        <div><label>価格</label><select id="e_ptype"><option>グラス</option><option>ボトル</option></select></div>
+        <div><label>日付の種類</label><select id="e_dtype"><option>飲んだ日</option><option>購入日</option></select></div>
+        <div><label id="l_date">飲んだ日</label><input type="date" id="e_date"></div>
       </div>
-      <label id="l_price">グラスの価格（円・任意）</label>
-      <input type="number" id="e_price" inputmode="numeric">
+      <div class="row2">
+        <div><label>価格の種類</label><select id="e_ptype"><option>グラス</option><option>ボトル</option></select></div>
+        <div><label id="l_price">グラスの価格（円）</label><input type="number" id="e_price" inputmode="numeric"></div>
+      </div>
       <div class="byline" id="e_by"></div>
 
       <h3 style="margin-top:18px" id="e_scHead">評価（0.0〜5.0）</h3>
@@ -668,7 +670,7 @@ header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
 
 <script>
 "use strict";
-const APP_VER = "1.3.0";
+const APP_VER = "1.4.0";
 /* ================= 暗号化ストレージ ================= */
 const SKEY = "sake_note_v1";          // 端末内の保存先（中身は暗号文のみ）
 const FKEY = "sake_note_fid_v1";
@@ -676,7 +678,7 @@ const IDBN = "sake_note_ph";          // 写真（暗号文）の保存先
 const enc = new TextEncoder(), dec = new TextDecoder();
 const DEF_LABELS = ["香り","味わい","バランス","余韻","コスパ","また飲みたい"];
 const KINDS = ["ワイン","日本酒","その他"];
-const FIELDS = ["kind","name","maker","area","spec","vintage","place","date","by","ptype","price","memo","photo","at"];
+const FIELDS = ["kind","name","maker","area","spec","vintage","place","date","dtype","by","ptype","price","memo","photo","at"];
 let KEY = null, SALT = null, PASS = null;
 function freshAi(){ return {prov:"", gkey:"", ckey:"", gmodel:"", cmodel:"", at:0}; }
 function freshDB(){ return {items:[], dels:{}, labels:DEF_LABELS.slice(), labelsAt:0, pk:"", pkAt:0, ai:freshAi(),
@@ -985,7 +987,7 @@ function kindMark(k){ return k === "ワイン" ? "葡" : k === "日本酒" ? "�
 /* ================= 一覧 ================= */
 let sortKey = "total", sortDesc = true;   // total | 0..5 | date | name | price
 let kindTab = "";                         // "" | ワイン | 日本酒 | その他
-function sortOptions(){ return [["total","総合"], ["date","記載日"], ...db.labels.map((l,i) => [String(i), l]), ["price","価格"], ["name","名前"]]; }
+function sortOptions(){ return [["total","総合"], ["date","日付"], ...db.labels.map((l,i) => [String(i), l]), ["price","価格"], ["name","名前"]]; }
 function sortDate(desc){ sortKey = "date"; sortDesc = desc; render(); }
 function setSort(k){
   if(sortKey === k) sortDesc = !sortDesc;
@@ -1034,7 +1036,7 @@ function render(){
     const sc = isItem ? itemScore(h, Number(sortKey), who) : totalScore(h, who);
     const rk = noRank ? "" : String(idx + 1);
     const l1 = [h.maker, h.area, h.vintage].filter(Boolean).join("・");
-    const l2 = [h.date ? fmtDate(h.date) : "", h.place, h.price ? (h.ptype || "グラス") + " " + yen(h.price) : ""].filter(Boolean).join("　");
+    const l2 = [h.date ? (dtypeOf(h) === "購入日" ? "購入 " : "") + fmtDate(h.date) : "", h.place, h.price ? (h.ptype || "グラス") + " " + yen(h.price) : ""].filter(Boolean).join("　");
     return '<button class="hcard" onclick="openDt(\'' + h.id + '\')">' +
       (rk ? '<span class="rank num' + (idx < 3 && sc !== null ? ' r' + (idx+1) : '') + '">' + rk + '</span>' : '') +
       '<span class="thumb"' + (h.photo ? ' data-ph="' + esc(h.photo) + '"' : '') + '>' + kindMark(h.kind) + '</span>' +
@@ -1109,7 +1111,7 @@ function openDt(id){
     '<div style="margin-top:14px">' +
       kv("種類", h.kind) + kv(sake ? "蔵元" : "生産者", h.maker) + kv("産地", h.area) + kv(sake ? "特定名称など" : "品種・格付け", h.spec) +
       kv(sake ? "製造年・BY" : "ヴィンテージ", h.vintage) + kv("飲んだ場所", h.place) +
-      kv("価格", h.price ? (h.ptype || "グラス") + "　" + yen(h.price) : "") + kv("記載者", h.by) + kv("記載日", fmtDate(h.date)) +
+      kv("価格", h.price ? (h.ptype || "グラス") + "　" + yen(h.price) : "") + kv(dtypeOf(h), fmtDate(h.date)) + kv("記載者", h.by) +
     '</div>' +
     (h.memo ? '<div class="dt-memo">' + esc(h.memo) + '</div>' : '') +
     '<div class="sh-btns"><button class="pri" onclick="openEdit(\'' + h.id + '\')">編集・自分の評価</button></div>';
@@ -1132,8 +1134,11 @@ function setKind(k){
   $("l_vintage").textContent = sake ? "製造年・BY（任意）" : "ヴィンテージ（年）";
   $("e_name").placeholder = sake ? "例：〇〇 純米大吟醸" : k === "ワイン" ? "例：Château 〇〇" : "";
 }
-function priceLab(){ $("l_price").textContent = $("e_ptype").value + "の価格（円・任意）"; }
+function priceLab(){ $("l_price").textContent = $("e_ptype").value + "の価格（円）"; }
 $("e_ptype").addEventListener("change", priceLab);
+function dateLab(){ $("l_date").textContent = $("e_dtype").value; }
+$("e_dtype").addEventListener("change", dateLab);
+const dtypeOf = h => h.dtype === "購入日" ? "購入日" : "飲んだ日";
 function showPhoto(){
   const has = !!edPhoto;
   $("phEmpty").classList.toggle("hidden", has); $("phPrev").classList.toggle("hidden", !has);
@@ -1145,13 +1150,13 @@ function showPhoto(){
 }
 function openEdit(id){
   editId = id || null;
-  const h = id ? db.items.find(x => x.id === id) : {kind:"", name:"", maker:"", area:"", spec:"", vintage:"", place:"", date:today(), by:db.cfg.me, ptype:"グラス", price:"", memo:"", photo:"", rt:{}};
+  const h = id ? db.items.find(x => x.id === id) : {kind:"", name:"", maker:"", area:"", spec:"", vintage:"", place:"", date:today(), dtype:"飲んだ日", by:db.cfg.me, ptype:"グラス", price:"", memo:"", photo:"", rt:{}};
   const me = db.cfg.me;
   edScores = h.rt && h.rt[me] ? h.rt[me].s.map(Number) : [3,3,3,3,3,3];
   $("edTitle").textContent = id ? "記録を編集" : "記録を追加";
   setKind(KINDS.includes(h.kind) ? h.kind : id ? "その他" : "");
   $("e_name").value = h.name || ""; $("e_maker").value = h.maker || ""; $("e_area").value = h.area || ""; $("e_spec").value = h.spec || "";
-  $("e_vintage").value = h.vintage || ""; $("e_place").value = h.place || ""; $("e_date").value = h.date || today();
+  $("e_vintage").value = h.vintage || ""; $("e_place").value = h.place || ""; $("e_date").value = h.date || today(); $("e_dtype").value = dtypeOf(h); dateLab();
   $("e_ptype").value = h.ptype || "グラス"; $("e_price").value = h.price || ""; $("e_memo").value = h.memo || ""; priceLab();
   $("e_by").textContent = "記載者：" + (h.by || me);
   $("e_scHead").textContent = me + "の評価（0.0〜5.0）";
@@ -1287,7 +1292,7 @@ async function saveItem(){
     }
     if(edOldPhoto && edOldPhoto !== photo){ db.cfg.gone.push(edOldPhoto); phDel(edOldPhoto); }
     const v = {kind:edKind, name, maker:$("e_maker").value.trim(), area:$("e_area").value.trim(), spec:$("e_spec").value.trim(),
-               vintage:$("e_vintage").value.trim(), place:$("e_place").value.trim(), date:$("e_date").value || today(),
+               vintage:$("e_vintage").value.trim(), place:$("e_place").value.trim(), date:$("e_date").value || today(), dtype:$("e_dtype").value,
                ptype:$("e_ptype").value, price:$("e_price").value ? Number($("e_price").value) : "", memo:$("e_memo").value.trim(), photo, at:now};
     let h;
     if(editId){ h = db.items.find(x => x.id === editId); Object.assign(h, v); if(!h.by) h.by = db.cfg.me; }
@@ -1722,7 +1727,7 @@ async function takeImport(){
   const have = new Set(db.items.map(keyOf)), add = [], now = Date.now();
   arr.forEach((o, i) => {
     const h = {id:uid("s") + i, kind: KINDS.includes(s(o.kind)) ? s(o.kind) : "その他", name:s(o.name), maker:s(o.maker), area:s(o.area), spec:s(o.spec), vintage:s(o.vintage),
-      place:s(o.place), date: /^\d{4}-\d{2}-\d{2}$/.test(s(o.date)) ? s(o.date) : today(), by:db.cfg.me, ptype: s(o.ptype) === "グラス" ? "グラス" : "ボトル",
+      place:s(o.place), date: /^\d{4}-\d{2}-\d{2}$/.test(s(o.date)) ? s(o.date) : today(), dtype: s(o.dtype) === "飲んだ日" ? "飲んだ日" : "購入日", by:db.cfg.me, ptype: s(o.ptype) === "グラス" ? "グラス" : "ボトル",
       price: Number(o.price) > 0 ? Number(o.price) : "", memo:s(o.memo), photo:"", at:now, rt:{}};
     if(!h.name || have.has(keyOf(h))) return;
     have.add(keyOf(h)); add.push(h);
