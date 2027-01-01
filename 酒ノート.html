@@ -392,6 +392,9 @@ header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
 .crop-btns{display:flex;gap:8px;width:100%;max-width:430px;position:relative;z-index:1;}
 .crop-btns button{flex:1;padding:13px 4px;border-radius:14px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:#f2ede4;font-size:14px;}
 .crop-btns button.pri{flex:2.4;background:linear-gradient(135deg,#e2c58f,#b38d55);color:#221a0e;font-weight:700;border:0;}
+
+/* 種類が未選択のまま保存しようとしたとき */
+.seg.need button{border-color:#e0607a;box-shadow:inset 0 0 0 1px #e0607a;color:#f3b3c0;}
 </style>
 </head>
 <body>
@@ -495,7 +498,7 @@ header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
       </div>
       <div class="ainote" id="aiNote"></div>
 
-      <label>種類</label>
+      <label id="l_kind">種類</label>
       <div class="seg" id="e_kind"></div>
       <label>銘柄・商品名</label>
       <input id="e_name" placeholder="">
@@ -651,7 +654,7 @@ header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
 
 <script>
 "use strict";
-const APP_VER = "1.1.0";
+const APP_VER = "1.2.0";
 /* ================= 暗号化ストレージ ================= */
 const SKEY = "sake_note_v1";          // 端末内の保存先（中身は暗号文のみ）
 const FKEY = "sake_note_fid_v1";
@@ -1107,6 +1110,8 @@ function setKind(k){
   edKind = k;
   $("e_kind").innerHTML = KINDS.map(x => '<button type="button" class="' + (x === k ? 'on' : '') + '" onclick="setKind(\'' + x + '\')">' + x + '</button>').join("");
   const sake = k === "日本酒";
+  $("e_kind").classList.remove("need");
+  $("l_kind").textContent = k ? "種類" : "種類（写真を読み取ると自動で選ばれます）";
   $("edSheet").classList.toggle("sake", sake);
   $("l_maker").textContent = sake ? "蔵元" : k === "ワイン" ? "生産者（ワイナリー）" : "製造元";
   $("l_spec").textContent = sake ? "特定名称・精米歩合など" : k === "ワイン" ? "品種・格付け" : "種類・特徴";
@@ -1126,11 +1131,11 @@ function showPhoto(){
 }
 function openEdit(id){
   editId = id || null;
-  const h = id ? db.items.find(x => x.id === id) : {kind: kindTab || "ワイン", name:"", maker:"", area:"", spec:"", vintage:"", place:"", date:today(), by:db.cfg.me, ptype:"グラス", price:"", memo:"", photo:"", rt:{}};
+  const h = id ? db.items.find(x => x.id === id) : {kind:"", name:"", maker:"", area:"", spec:"", vintage:"", place:"", date:today(), by:db.cfg.me, ptype:"グラス", price:"", memo:"", photo:"", rt:{}};
   const me = db.cfg.me;
   edScores = h.rt && h.rt[me] ? h.rt[me].s.map(Number) : [3,3,3,3,3,3];
   $("edTitle").textContent = id ? "記録を編集" : "記録を追加";
-  setKind(KINDS.includes(h.kind) ? h.kind : "その他");
+  setKind(KINDS.includes(h.kind) ? h.kind : id ? "その他" : "");
   $("e_name").value = h.name || ""; $("e_maker").value = h.maker || ""; $("e_area").value = h.area || ""; $("e_spec").value = h.spec || "";
   $("e_vintage").value = h.vintage || ""; $("e_place").value = h.place || ""; $("e_date").value = h.date || today();
   $("e_ptype").value = h.ptype || "グラス"; $("e_price").value = h.price || ""; $("e_memo").value = h.memo || ""; priceLab();
@@ -1257,6 +1262,7 @@ function dropPhoto(){ edPhoto = null; showPhoto(); }
 async function saveItem(){
   const name = $("e_name").value.trim();
   if(!name){ alert("銘柄・商品名を入れてください"); $("e_name").focus(); return; }
+  if(!edKind){ $("e_kind").classList.add("need"); $("e_kind").scrollIntoView({block:"center"}); alert("種類（ワイン・日本酒・その他）を選んでください"); return; }
   $("e_save").disabled = true;
   try{
     const now = Date.now();
@@ -1385,9 +1391,11 @@ async function readLabel(){
     if(!edPhoto || edPhoto.id !== photoId || !$("ovEdit").classList.contains("show")) return;
     const s = v => (v === null || v === undefined) ? "" : String(v).trim();
     let n = 0;
-    if(KINDS.includes(s(o.kind))) setKind(s(o.kind));
+    const was = edKind, got = KINDS.includes(s(o.kind)) ? s(o.kind) : "";
+    if(got) setKind(got);
+    const kmsg = got && got !== was ? (was ? "種類を「" + was + "」から「" + got + "」に直し、" : "種類を「" + got + "」にして、") : "";
     [["name","e_name"],["maker","e_maker"],["area","e_area"],["spec","e_spec"],["vintage","e_vintage"]].forEach(([k, id]) => { if(s(o[k])){ $(id).value = s(o[k]); n++; } });
-    $("aiNote").textContent = n ? "✓ 自動で書き込みました。内容を確認して、違うところは直してください。" : "ラベルから読み取れる文字が見つかりませんでした。手で入力してください。";
+    $("aiNote").textContent = n ? "✓ " + kmsg + "自動で書き込みました。内容を確認して、違うところは直してください。" : "ラベルから読み取れる文字が見つかりませんでした。手で入力してください。";
   }catch(e){
     const who = e.provider === "claude" ? "Claude" : "Gemini";
     $("aiNote").textContent = e.message === "key" ? "読み取れませんでした：" + who + "のキーが無効です。「設定」で確認してください。"
