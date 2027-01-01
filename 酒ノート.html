@@ -498,6 +498,7 @@ header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
         <button class="hidden" id="phCropBtn" onclick="recrop()">範囲を直す</button>
         <button class="del hidden" id="phDelBtn" onclick="dropPhoto()">外す</button>
       </div>
+      <div class="sh-btns ph-btns" id="phFindRow"><button type="button" onclick="findLabel()">🔍 ラベル画像をさがす</button></div>
       <div class="ainote" id="aiNote"></div>
 
       <label id="l_kind">種類</label>
@@ -675,7 +676,7 @@ header h1,header h1:before{text-shadow:0 1px 8px rgba(0,0,0,.8);}
 
 <script>
 "use strict";
-const APP_VER = "1.5.0";
+const APP_VER = "1.6.0";
 /* ================= 暗号化ストレージ ================= */
 const SKEY = "sake_note_v1";          // 端末内の保存先（中身は暗号文のみ）
 const FKEY = "sake_note_fid_v1";
@@ -1149,6 +1150,7 @@ function showPhoto(){
   $("phEmpty").classList.toggle("hidden", has); $("phPrev").classList.toggle("hidden", !has);
   $("phBox").classList.toggle("has", has); $("phDelBtn").classList.toggle("hidden", !has);
   $("phCropBtn").classList.toggle("hidden", !has); $("phPasteBtn").classList.toggle("hidden", has);
+  $("phFindRow").classList.toggle("hidden", has);
   if(has) $("phPrev").src = edPhoto.full; else $("phPrev").removeAttribute("src");
   $("aiBtn").classList.toggle("hidden", !aiOn());
   $("aiNote").textContent = aiOn() ? "" : "自動入力を使うには「設定」→「ラベルの自動読み取り」でAIのキーを入れてください。";
@@ -1282,6 +1284,13 @@ async function pastePhoto(){
   }catch(e){ alert("貼り付けできませんでした。上の枠を押して、写真アプリから選んでください。"); }
 }
 function dropPhoto(){ edPhoto = null; showPhoto(); }
+/* 銘柄名で画像検索を開く（見つけた画像を長押し→コピーして「貼り付け」で入れる） */
+function findLabel(){
+  const q = [$("e_name").value.trim(), $("e_maker").value.trim()].filter(Boolean).join(" ");
+  if(!q){ alert("先に銘柄・商品名を入れてください"); return; }
+  window.open("https://www.google.com/search?udm=2&q=" + encodeURIComponent(q + " ボトル ラベル"), "_blank", "noopener");
+  $("aiNote").textContent = "画像を長押し →「コピー」→ この画面に戻って「貼り付け」を押すと入ります。";
+}
 
 async function saveItem(){
   const name = $("e_name").value.trim();
@@ -1732,12 +1741,18 @@ async function takeImport(){
   if(!t){ try{ t = (await navigator.clipboard.readText()).trim(); }catch(e){ t = ""; } }
   const m = t.replace(/\s+/g, "").match(/SAKEADD:([A-Za-z0-9+/=]+)/);
   if(!m){ $("imp_in").classList.remove("hidden"); alert("取り込み用の文字が見つかりません。「SAKEADD:」で始まる文字を全部コピーしてから、もう一度押してください。\n（うまくいかないときは、下に出た欄に貼り付けてから押してください）"); return; }
-  let arr;
-  try{ arr = JSON.parse(b64u8(m[1])); if(!Array.isArray(arr)) throw 0; }
+  let arr, replace = false;
+  try{
+    const p = JSON.parse(b64u8(m[1]));
+    if(Array.isArray(p)) arr = p; else if(p && Array.isArray(p.items)){ arr = p.items; replace = !!p.replace; } else throw 0;
+  }
   catch(e){ $("imp_in").classList.remove("hidden"); alert("コピーした文字が途中で切れているようです。全部をコピーし直してください。"); return; }
   const s = v => (v === null || v === undefined) ? "" : String(v).trim();
   const keyOf = h => [h.kind, h.name, h.date || "", h.place || ""].join("|");
-  const have = new Set(db.items.map(keyOf)), add = [], now = Date.now();
+  /* 入れ替え型の取り込み：以前取り込んだまま手を付けていない記録（購入日・評価なし・写真なし）を、今回の内容に置き換える */
+  const untouched = h => dtypeOf(h) === "購入日" && !h.photo && !Object.keys(h.rt || {}).length;
+  const old = replace ? db.items.filter(untouched) : [], base = replace ? db.items.filter(h => !untouched(h)) : db.items;
+  const have = new Set(base.map(keyOf)), add = [], now = Date.now();
   arr.forEach((o, i) => {
     const h = {id:uid("s") + i, kind: KINDS.includes(s(o.kind)) ? s(o.kind) : "その他", name:s(o.name), maker:s(o.maker), area:s(o.area), spec:s(o.spec), vintage:s(o.vintage),
       place:s(o.place), date: /^\d{4}-\d{2}-\d{2}$/.test(s(o.date)) ? s(o.date) : today(), dtype: s(o.dtype) === "飲んだ日" ? "飲んだ日" : "購入日", by:db.cfg.me, ptype: s(o.ptype) === "グラス" ? "グラス" : "ボトル",
@@ -1747,7 +1762,10 @@ async function takeImport(){
   });
   if(!add.length){ alert("新しく取り込む記録はありません（" + arr.length + "件とも登録済みです）。"); return; }
   const skip = arr.length - add.length;
-  if(!confirm(add.length + "件を取り込みます。" + (skip ? "（" + skip + "件は登録済みのため入れません）" : "") + "\n\n" + add.slice(0, 8).map(h => "・" + h.name).join("\n") + (add.length > 8 ? "\n…ほか" + (add.length - 8) + "件" : ""))) return;
+  if(!confirm(add.length + "件を取り込みます。" + (skip ? "（" + skip + "件は登録済みのため入れません）" : "") +
+    (old.length ? "\n以前取り込んだ未評価の記録" + old.length + "件は、今回の内容に入れ替えます。" : "") +
+    "\n\n" + add.slice(0, 8).map(h => "・" + h.name).join("\n") + (add.length > 8 ? "\n…ほか" + (add.length - 8) + "件" : ""))) return;
+  if(old.length){ old.forEach(h => { db.dels[h.id] = now; }); db.items = base; }
   db.items.push(...add); persist(); closeOv("ovImp"); render(); toast(add.length + "件を取り込みました"); syncSoon();
 }
 
